@@ -9,7 +9,9 @@ export type AccountConfig = {
 };
 
 export function getAccountConfig(env: NodeJS.ProcessEnv = process.env): AccountConfig | null {
-  if (env.BELGE_ACCOUNT_ENABLED === undefined) ensureLocalPgRuntime(env);
+  if (env.BELGE_ACCOUNT_ENABLED === undefined || globalThis.__aistudioLocalPg) {
+    ensureLocalPgRuntime(env);
+  }
   if (env.BELGE_ACCOUNT_ENABLED !== "true") return null;
   const databaseUrl = getDatabaseUrl();
   const encodedKey = env.BELGE_ACCOUNT_PROFILE_KEY?.trim() ?? "";

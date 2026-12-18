@@ -1,50 +1,82 @@
-import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import {
+  fetchVerifiedSceneAsset,
+  getSceneAssetsDir,
+  getSceneCacheDir,
+  loadSceneManifest,
+  resolveInsideDir,
+  sha256Hex,
+} from "../src/lib/aistudio-compat/scene-cache.mjs";
 
-const COMMIT = "c308961b9d062b8c9453272ed9ab9508417145cc";
-const UPSTREAM = `https://raw.githubusercontent.com/smitelagwar/muhendislik-site/${COMMIT}/public/selvi/`;
-const CACHE_DIR = "/tmp/selvi-cache-c308961b";
-const manifest = JSON.parse(
-  readFileSync(path.resolve("src/lib/canli-tur/selvi-8ee10db5.json"), "utf8"),
-);
+const args = process.argv.slice(2);
+const verifyOnly = args.includes("--verify-only");
+const outIdx = args.indexOf("--out");
+const outDir =
+  outIdx >= 0 && args[outIdx + 1] ? path.resolve(args[outIdx + 1]) : null;
 
-mkdirSync(CACHE_DIR, { recursive: true });
-
+const targetDir = outDir ?? getSceneCacheDir();
+const assetsDir = getSceneAssetsDir();
+const manifest = loadSceneManifest();
 const entries = Object.entries(manifest).filter(([k]) =>
   k.startsWith("public/selvi/"),
 );
 
-const sha256 = (buf) => createHash("sha256").update(buf).digest("hex");
+mkdirSync(targetDir, { recursive: true });
 
 let downloaded = 0;
 let reused = 0;
+let missing = 0;
 
 for (const [key, expected] of entries) {
   const file = key.slice("public/selvi/".length);
-  const local = path.resolve("public/selvi", file);
-  const cached = path.resolve(CACHE_DIR, file);
+  const localSources = [
+    path.resolve("public/selvi-8ee10db5", file),
+    path.resolve("public/selvi", file),
+    assetsDir ? resolveInsideDir(assetsDir, file) : null,
+    resolveInsideDir(getSceneCacheDir(), file),
+    resolveInsideDir(targetDir, file),
+  ].filter(Boolean);
 
-  if (existsSync(local) && sha256(readFileSync(local)) === expected) {
+  let verifiedBytes = null;
+  for (const source of localSources) {
+    if (!existsSync(source)) continue;
+    const raw = readFileSync(source);
+    if (sha256Hex(raw) === expected) {
+      verifiedBytes = raw;
+      break;
+    }
+  }
+
+  if (verifiedBytes) {
     reused++;
+    if (outDir) {
+      const dest = resolveInsideDir(targetDir, file);
+      if (dest && (!existsSync(dest) || sha256Hex(readFileSync(dest)) !== expected)) {
+        writeFileSync(dest, verifiedBytes);
+      }
+    }
     continue;
   }
-  if (existsSync(cached) && sha256(readFileSync(cached)) === expected) {
-    reused++;
+
+  if (verifyOnly) {
+    missing++;
+    console.error(`Missing or mismatched verified asset: ${file}`);
     continue;
   }
 
-  const res = await fetch(UPSTREAM + encodeURIComponent(file));
-  if (!res.ok) throw new Error(`HTTP ${res.status} for ${file}`);
-  const buf = Buffer.from(await res.arrayBuffer());
-  const actual = sha256(buf);
-  if (actual !== expected) {
-    throw new Error(`SHA-256 mismatch for ${file}: ${actual} !== ${expected}`);
+  const bytes = await fetchVerifiedSceneAsset(file, expected);
+  if (outDir) {
+    const dest = resolveInsideDir(targetDir, file);
+    if (dest) writeFileSync(dest, bytes);
   }
-  writeFileSync(cached, buf);
   downloaded++;
 }
 
+if (verifyOnly && missing > 0) {
+  process.exit(1);
+}
+
 console.log(
-  `Verified ${entries.length} selvi assets (${reused} cached/local, ${downloaded} fetched) in ${CACHE_DIR}`,
+  `Verified ${entries.length} selvi assets (${reused} local/cached, ${downloaded} fetched) -> ${targetDir}`,
 );

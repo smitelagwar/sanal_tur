@@ -1,12 +1,17 @@
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import assert from "node:assert/strict";
 import test from "node:test";
+import { resolveSceneAssetSync } from "../src/lib/aistudio-compat/scene-cache.mjs";
 
 const read = (name) => {
-  const local = new URL("../public/selvi/" + name, import.meta.url);
-  if (existsSync(local)) return readFileSync(local);
-  return readFileSync("/tmp/selvi-cache-c308961b/" + name);
+  const target = resolveSceneAssetSync("selvi", name);
+  if (!target) {
+    throw new Error(
+      `Missing scene asset "${name}". Run "node scripts/warm-selvi-cache.mjs" first.`,
+    );
+  }
+  return readFileSync(target);
 };
 const rooms = JSON.parse(read("rooms.json"));
 const units = [0, 10, 11, 12, 13, 14, 15];

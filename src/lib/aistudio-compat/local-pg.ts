@@ -1,7 +1,7 @@
 import { PGlite } from "@electric-sql/pglite";
 import { neonConfig } from "@neondatabase/serverless";
 import { randomBytes } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 
 const LOCAL_DB_URL = "postgresql://user:local@ep-test.invalid/local";
@@ -39,11 +39,21 @@ function hasExternalDatabaseEnv(env: NodeJS.ProcessEnv = process.env): boolean {
   return false;
 }
 
+function resolveMigrationPath(rel: string): string {
+  const candidates = [
+    path.resolve(process.cwd(), rel),
+    path.resolve(process.cwd(), ".next", "standalone", rel),
+  ];
+  for (const candidate of candidates) {
+    if (existsSync(candidate)) return candidate;
+  }
+  throw new Error(`Missing SQL migration file for local PGlite runtime: ${rel}`);
+}
+
 async function bootPGlite(): Promise<PGlite> {
   const db = new PGlite();
-  const root = process.cwd();
   const readSql = (rel: string) =>
-    readFileSync(path.resolve(root, rel), "utf8");
+    readFileSync(resolveMigrationPath(rel), "utf8");
 
   await db.exec(readSql("db/migrations/010_belge_hesap.sql"));
   await db.exec(readSql("db/migrations/012_selvi_layout.sql"));
@@ -69,6 +79,9 @@ function formatPgValue(value: unknown): string | null {
 function installNeonLocalFetch(state: LocalPgState): void {
   if (state.localFetch) {
     neonConfig.fetchFunction = state.localFetch;
+    if (globalThis.fetch !== state.localFetch) {
+      globalThis.fetch = state.localFetch;
+    }
     return;
   }
   const nativeFetch = globalThis.fetch.bind(globalThis);

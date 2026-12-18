@@ -15,11 +15,12 @@ Bu belge projenin yaşayan teknik rehberidir. Hafıza yönetimi için [MASTER.md
 
 ## 2. Teknoloji Yığını ve Temel Bağımlılıklar
 
-- **Framework:** Next.js 15 (App Router), React 19, TypeScript 5, Tailwind CSS 4
+- **Framework:** Next.js 15 (AI Studio) / Next.js 16.4.6 uyumlu (Ana portal), React 19, TypeScript 5, Tailwind CSS 4 (ayrıntı: [MIGRATION.md](./MIGRATION.md))
 - **3B Motoru:** Three.js `0.172.0`
 - **Doğrulama ve Güvenlik:** `zod@^4.4.3`, `bcryptjs@^3.0.3`, AES-256-GCM (`node:crypto`), Web Crypto SHA-256
 - **Arayüz Bileşenleri:** `lucide-react`, `radix-ui` (hesap diyaloğu)
 - **Veritabanı:** Üretimde PostgreSQL / Neon (`@neondatabase/serverless`); AI Studio'da `DATABASE_URL` yokken aynı SQL geçişlerini çalıştıran izole `@electric-sql/pglite`
+- **Test Araçları:** Node test runner (`npm run test:unit`), `tsx`, `playwright`, `esbuild`
 
 ## 3. Dosya ve Klasör Yapısı
 
@@ -32,10 +33,10 @@ Bu belge projenin yaşayan teknik rehberidir. Hafıza yönetimi için [MASTER.md
 | `src/lib/canli-tur/` | `canli-tur-v1` Zod şeması (`document.ts`), mekânsal/ilişkisel doğrulama (`validate.ts`), WebRTC taşıma (`transport.ts`), ses (`audio.ts`), sahne manifesti (`selvi-8ee10db5.json`), oda ızgarası (`grid.json`), farklar/çizim/eşya bağları (`differences.ts`, `stroke.ts`, `furniture.ts`) ve sunucu servisi (`server/service.ts`) |
 | `src/app/api/sanal-tur/` | Kişisel yerleşim (`route.ts`) ve Canlı Tur (`canli/[[...path]]/route.ts`) API uçları |
 | `src/components/belge-hesap/`, `src/lib/belge-hesap/`, `src/app/api/belgeler/hesap/[action]/route.ts` | Ortak hesap sağlayıcı, giriş/kayıt/profil diyaloğu, oturum/şifreleme/oran sınırlama servisleri |
-| `src/lib/aistudio-compat/`, `src/app/selvi*/[...file]/route.ts` | Yalnızca AI Studio ortamına özgü PGlite, SHA-256 doğrulamalı tek-kopya varlık sunucusu ve ters proxy/iframe çerez katmanı |
-| `public/selvi/`, `public/selvi-8ee10db5/` | Doğrudan statik import edilen `rooms.json` ve lisans/kaynak belgeleri (`MODELS.txt`, `LICENSE-2.0.txt`); 52 ikili sahne varlığı AI Studio'da doğrulamalı önbellekten sunulur |
+| `src/lib/aistudio-compat/`, `src/app/selvi*/[...file]/route.ts` | Yalnızca AI Studio ortamına özgü PGlite (`local-pg.ts`), platformlar arası SHA-256 doğrulamalı varlık çözücü (`scene-cache.mjs`, `scene-assets.ts`) ve ters proxy/iframe çerez katmanı (`request-context.ts`) |
+| `public/selvi/`, `public/selvi-8ee10db5/` | Doğrudan statik import edilen `rooms.json` ve lisans/kaynak belgeleri (`MODELS.txt`, `LICENSE-2.0.txt`); 52 ikili sahne varlığı AI Studio'da doğrulamalı önbellekten (`SELVI_ASSETS_DIR` / `SELVI_CACHE_DIR` / `os.tmpdir()`) sunulur |
 | `db/migrations/` | `010_belge_hesap.sql`, `012_selvi_layout.sql`, `013_canli_tur.sql` |
-| `scripts/`, `tests/canli-tur/` | Sahne bütünlüğü, editör kuralları, önbellek ısıtma (`warm-selvi-cache.mjs`) ve Canlı Tur test takımı |
+| `scripts/`, `tests/` | Sahne bütünlüğü, editör kuralları, önbellek/çevrimdışı paket ısıtma (`warm-selvi-cache.mjs`), Canlı Tur test takımı (`tests/canli-tur/`) ve uyumluluk/arşiv regresyon testleri (`tests/aistudio-compat/`) |
 
 ## 4. 3B Sahne ve Varlık Mimarisi
 

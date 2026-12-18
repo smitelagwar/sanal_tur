@@ -1,0 +1,22 @@
+# Preserve exact LF line endings across Windows/macOS/Linux so SHA-256
+# integrity hashes in src/lib/canli-tur/selvi-8ee10db5.json remain identical
+# even when Git core.autocrlf=true on Windows.
+* text=auto eol=lf
+
+*.ts text eol=lf
+*.tsx text eol=lf
+*.js text eol=lf
+*.mjs text eol=lf
+*.cjs text eol=lf
+*.json text eol=lf
+*.css text eol=lf
+*.sql text eol=lf
+*.md text eol=lf
+*.txt text eol=lf
+
+*.bin binary
+*.webp binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.woff2 binary

@@ -4,33 +4,26 @@ Her değişiklikte bütün testleri körü körüne çalıştırmak yerine, etki
 
 ## 1. Gerçek Test Komutları
 
-### Önbellek Hazırlığı (Konteyner yeni başladıysa önce çalıştır — `H-005`)
+### Önbellek Hazırlığı ve Çevrimdışı Paket (Konteyner yeni başladıysa önce çalıştır — `H-005`)
 ```bash
-node scripts/warm-selvi-cache.mjs
+npm run assets:warm          # OS temp (veya SELVI_CACHE_DIR) önbelleğini ısıtır ve 53/53 SHA-256 doğrular
+npm run assets:verify        # Ağ kullanmadan yalnızca yerel/önbellek doğrulaması yapar
+node scripts/warm-selvi-cache.mjs --out ./selvi-offline-bundle  # Çevrimdışı klasör üretir (SELVI_ASSETS_DIR ile kullanılır)
 ```
 
-### Birim, Bütünlük ve Tip Denetimi
+### Birim, Bütünlük ve Tip Denetimi (40 Test)
 ```bash
-# 3B sahne, 77 oda başlangıcı, ağ indeksleri, 1.168 hareketli grup (6 test)
-node --test scripts/check-selvi-tour.mjs
+# Tüm birim ve regresyon testleri tek komutta (6 tur + 13 editör + 18 canlı tur + 3 sahne varlık/arşiv)
+npm run test:unit
 
-# 3B eşya düzenleyici kuralları, yüzey/çakışma/grup/kopya (13 test)
-./node_modules/.bin/tsx --test scripts/check-selvi-editor.ts
-
-# Canlı Tur ses, belge, 69/69 SHA-256 manifest, mobilya, taşıma ve PGlite DB (18 test)
-./node_modules/.bin/tsx --test \
-  tests/canli-tur/audio.test.ts \
-  tests/canli-tur/document.test.ts \
-  tests/canli-tur/furniture.test.ts \
-  tests/canli-tur/transport.test.ts \
-  tests/canli-tur/db.test.ts
-
-# TypeScript katı tip kontrolü
+# TypeScript katı tip kontrolü (tests/canli-tur/rtc.ts ve yeni testler dâhil)
 ./node_modules/.bin/tsc --noEmit
 
-# AI Studio uyumluluk dosyaları ESLint kontrolü
-./node_modules/.bin/eslint src/lib/aistudio-compat src/app/selvi src/app/selvi-8ee10db5 src/app/layout.tsx src/app/page.tsx
+# AI Studio uyumluluk ve test dosyaları ESLint kontrolü
+./node_modules/.bin/eslint src/lib/aistudio-compat src/app/selvi src/app/selvi-8ee10db5 tests/aistudio-compat
 ```
+
+*(Yerel PC'de Playwright Chromium kurulduktan sonra: `node --test tests/canli-tur/browser.mjs`)*
 
 ### Canlı Sunucu Hızlı Duman Kontrolü
 ```bash
@@ -54,8 +47,8 @@ Beklenen: tüm HTTP kodları `200` ve oturum yanıtında `"available":true`.
 | Eşya düzenleyici, kütüphane, çarpışma, kayıt | `check-selvi-editor.ts` + `furniture.test.ts` + `tsc --noEmit` + tarayıcıda seç/döndür/kaydet (`Kaydedildi`) |
 | Hesap, oturum, çerez, PGlite veya API | `db.test.ts` + `tsc --noEmit` + `oturum` (`available: true`), kayıt/giriş/profil + ters proxy `Origin`/çerez testi |
 | Canlı Tur (katman, işaret, davet, WebRTC, arşiv) | `tests/canli-tur/*.test.ts` + `tsc --noEmit` + 2 kullanıcılı API akışı + tarayıcıda stüdyo ve `/sanal-tur/katil` |
-| Sahne varlıkları / manifest / sürüm | `warm-selvi-cache.mjs` + `document.test.ts` (69/69 SHA-256) + 55/55 & 53/53 HTTP varlık taraması |
-| Geri entegrasyon hazırlığı | Tüm 37 test + `tsc --noEmit` + `MIGRATION.md` fark listesi ve kaynak commit eşleşmesi |
+| Sahne varlıkları / manifest / sürüm | `npm run assets:warm` + `document.test.ts` (69/69 SHA-256) + `tests/aistudio-compat/scene-assets.test.ts` (3/3) + HTTP varlık taraması |
+| Geri entegrasyon hazırlığı | `npm run test:unit` (40/40) + `tsc --noEmit` + `MIGRATION.md` fark listesi ve kaynak commit eşleşmesi |
 
 ## 3. Sanal Tur ve Canlı Tur Doğrulama Kapsamı (18 Alan)
 
@@ -71,14 +64,14 @@ Beklenen: tüm HTTP kodları `200` ve oturum yanıtında `"available":true`.
 | 8 | Çarpışma ve yüzey kontrolleri | `check-selvi-editor.ts` + `check-selvi-tour.mjs` + `furniture.test.ts` | **Doğrulandı** |
 | 9 | Otomatik kayıt | Kayıt sonrası `GET`/`PUT /api/sanal-tur` ve arayüzde `Kaydedildi` durumu | **Doğrulandı** |
 | 10 | JSON import/export | `selvi-layout-v1` (editör) ve `canli-tur-v1` (`POST /api/sanal-tur/canli/import` + `document.test.ts`) | **Doğrulandı** |
-| 11 | Canlı bağlantı | 2 kullanıcılı `invites` → `join` → `state` → `access` → `signal` uçtan uca HTTP 200 | **Doğrulandı** (aynı sunucu/PGlite) |
-| 12 | Kamera senkronizasyonu | `transport.test.ts` + canlı stüdyoda sahne yükleme | **Birim/stüdyo doğrulandı** (2 ayrı fiziksel cihaz açık) |
-| 13 | Sesli iletişim | `audio.test.ts` + `Permissions-Policy: microphone=(self)` başlığı | **Birim/başlık doğrulandı** (gerçek mikrofon/TURN açık) |
+| 11 | Canlı bağlantı | AI Studio: 2 kullanıcılı API akışı · Gerçek Windows PC (`d580f4f`): 2 bağımsız Chrome gerçek WebRTC + yeniden bağlanma | **Doğrulandı** (aynı makine / LAN) |
+| 12 | Kamera senkronizasyonu | `transport.test.ts` + canlı stüdyo + Windows PC 2 Chrome oturumu | **Doğrulandı** (2 ayrı fiziksel cihaz açık) |
+| 13 | Sesli iletişim | `audio.test.ts` + `Permissions-Policy: microphone=(self)` + Windows PC 2 Chrome ses aktarımı | **Yerel PC doğrulandı** (farklı ağ/TURN açık) |
 | 14 | Kullanıcı yetkilendirmesi | `db.test.ts` + ters proxy HTTPS `__Host-belge-account` + davetsiz erişim/iptal kuralları | **Doğrulandı** |
-| 15 | Görüşme arşivleri | `finish` (`private`/`places`/`free`) + misafir arşiv okuması + değişmezlik tetikleyicisi | **Doğrulandı** |
+| 15 | Görüşme arşivleri | `finish` (`private`/`places`/`free`) + misafir arşiv okuması + değişmezlik tetikleyicisi + `scene-assets.test.ts` | **Doğrulandı** |
 | 16 | Performans ve bellek kullanımı | `next dev` bellek izleme + SwiftShader tek daire yükleme süresi | **Kısmi** (gerçek telefon FPS/pil ölçümü açık) |
 | 17 | Görsel kalite | Canlı üretim sitesi (`muhendislik-site.vercel.app/sanal-tur`) ile yan yana ekran görüntüsü karşılaştırması | **Doğrulandı** (birebir eşleşme) |
-| 18 | Ana projeye geri entegrasyon | GitHub `c308961b` ile 52/52 dosya eşleşmesi + izole `aistudio-compat/` + `MIGRATION.md` | **Hazır** (ana depoda nihai `next build` aktarırken yapılır) |
+| 18 | Ana projeye geri entegrasyon | GitHub `c308961b` ile 52/52 dosya eşleşmesi + Windows PC `npm run build` (`d580f4f`) + standalone/CRLF düzeltmeleri + `MIGRATION.md` | **Hazır** (güncel standalone + `browser.mjs` PC tekrarı yapılacak) |
 
 ## 4. Gerçek Ortamda Doğrulanacaklar (Ana Projeye Entegrasyon Ajanı İçin)
 

@@ -6,8 +6,12 @@ Bu belge, bu AI Studio deposunda geliştirilen değişikliklerin ana mühendisli
 
 - **Orijinal GitHub deposu:** `https://github.com/smitelagwar/muhendislik-site` (`main` dalı)
 - **Kaynak commit kimliği:** `c308961b9d062b8c9453272ed9ab9508417145cc`
-- **İlk taşınan sürüm:** `0.1.0-baseline` (2026-12-18) · Güncel: `0.1.1-second-brain`
+- **İlk taşınan sürüm:** `0.1.0-baseline` (2026-12-18) · Güncel: `0.1.2-portability-hardening`
 - **Sahne sürümü:** `selvi-8ee10db5` (manifest: `src/lib/canli-tur/selvi-8ee10db5.json` — 69/69 SHA-256 doğrulandı)
+- **Çerçeve sürüm uyumu (AI Studio vs Ana Portal):**
+  - Ana portal (`muhendislik-site`): `next 16.4.6`, `react 19.2.3`, `react-dom 19.2.3`, `three 0.172.0`.
+  - AI Studio geliştirme deposu: `next ^15.4.9` (`15.5.x`), `react ^19.2.1`, `react-dom ^19.2.1`, `three 0.172.0`.
+  - **Neden Next 15 korunuyor?** AI Studio yönetilen geliştirme şablonu `next@15` ve `DISABLE_HMR` için `webpack:` kancasına bağlıdır; Next 16 varsayılan Turbopack davranışı ve kaldırılan `eslint.ignoreDuringBuilds` alanı bu ortamın dev sunucusunu bozabilir. 42 çekirdek ürün dosyasının tamamı Next 16.4.6 / React 19.2.3 ile uyumludur (ana portalda birebir çalışır); geri entegrasyonda ana portalın kendi `package.json` Next/React sürümleri korunur.
 
 ## 2. Orijinal Dosya Yolları (Birebir Korunan Çekirdek)
 
@@ -26,12 +30,14 @@ Aşağıdaki dizin ve dosyalar kaynaktan orijinal yolları ve dosya adlarıyla b
 
 ## 3. AI Studio Ortamına Özel İzole Uyarlamalar
 
-1. **Tek-kopya, SHA-256 doğrulamalı sahne varlığı sunumu (`src/lib/aistudio-compat/scene-assets.ts`, `src/app/selvi/[...file]/route.ts`, `src/app/selvi-8ee10db5/[...file]/route.ts`, `scripts/warm-selvi-cache.mjs`):**
-   - AI Studio dosya eşitleme sınırını aşmamak için 52 ikili varlık (~53 MB × 2 = 106 MB) çalışma dizinine iki kez yazılmaz.
-   - `public/selvi/` ve `public/selvi-8ee10db5/` altında doğrudan statik import edilen `rooms.json` ve lisans dosyaları tutulur; 52 ikili varlık `/tmp/selvi-cache-c308961b` önbelleğinden veya sabit commit'ten (`c308961b`) indirilip `selvi-8ee10db5.json` SHA-256 özetiyle doğrulanarak `/selvi/*` ve `/selvi-8ee10db5/*` yollarında sunulur (uyuşmazlıkta sürümlü rota `409` döner).
+1. **Tek-kopya, platformlar arası SHA-256 doğrulamalı sahne varlığı sunumu (`src/lib/aistudio-compat/scene-cache.mjs`, `scene-assets.ts`, `src/app/selvi/[...file]/route.ts`, `src/app/selvi-8ee10db5/[...file]/route.ts`, `scripts/warm-selvi-cache.mjs`):**
+   - AI Studio dosya eşitleme sınırını aşmamak için 52 ikili varlık (~53 MB × 2 = 106 MB) çalışma dizinine yazılmaz.
+   - `public/selvi/` ve `public/selvi-8ee10db5/` altında statik import edilen `rooms.json` ve lisans dosyaları tutulur; ikili varlıklar `os.tmpdir()` (veya `SELVI_CACHE_DIR`), tamamen çevrimdışı yerel klasör (`SELVI_ASSETS_DIR`), ya da sabit commit'ten (`c308961b`, alternatif ayna: `SELVI_ASSETS_BASE_URL`) indirilip SHA-256 ile doğrulanarak sunulur.
+   - `/selvi-8ee10db5/*` çözümü önce tüm doğrulanmış kaynakları (`public/selvi-8ee10db5` → `SELVI_ASSETS_DIR` → önbellek → hash eşleşiyorsa `public/selvi` → sabit commit) dener; böylece ileride `public/selvi/` güncellense bile eski görüşme arşivleri erken `409` vermez, ancak hiçbir doğrulanmış kaynak yoksa kapalı-hata (`409`/`503`) döner.
+   - `scripts/warm-selvi-cache.mjs` çevrimdışı paket çıkarmak için `--out <klasör>` ve doğrulama için `--verify-only` destekler.
    - **Model/varlık farkı:** Yok. Tüm geometriler, dokular, çözünürlükler ve SHA-256 özetleri ana projeyle byte-byte aynıdır.
-2. **İzole, tembel PGlite yerel veritabanı (`src/lib/aistudio-compat/local-pg.ts`):**
-   - `DATABASE_URL` ve `VERCEL` yokken ilk SQL sorgusunda bellek içi `@electric-sql/pglite` başlatır, gerçek `010`/`012`/`013` SQL dosyalarını uygular ve `@neondatabase/serverless` isteklerini (`ep-test.invalid`, `api.invalid`) `globalThis.fetch` + `neonConfig.fetchFunction` üzerinden PGlite'a yönlendirir.
+2. **İzole, tembel PGlite yerel veritabanı ve standalone uyumu (`src/lib/aistudio-compat/local-pg.ts`):**
+   - `DATABASE_URL` ve `VERCEL` yokken ilk SQL sorgusunda bellek içi `@electric-sql/pglite` başlatır, gerçek `010`/`012`/`013` SQL dosyalarını uygular (hem normal kök hem `.next/standalone` yolunu destekler) ve `@neondatabase/serverless` isteklerini (`ep-test.invalid`, `api.invalid`) `globalThis.fetch` + `neonConfig.fetchFunction` üzerinden PGlite'a yönlendirir.
    - `NEXT_PHASE === "phase-production-build"` veya gerçek `DATABASE_URL`/`VERCEL` varlığında tamamen devre dışı kalır.
    - **Veritabanı şema farkı:** Yok. `010`, `012`, `013` SQL dosyaları değiştirilmemiştir.
 3. **Ters proxy HTTPS ve iframe oturum uyumu (`src/lib/aistudio-compat/request-context.ts`):**
@@ -40,20 +46,22 @@ Aşağıdaki dizin ve dosyalar kaynaktan orijinal yolları ve dosya adlarıyla b
      - `src/lib/belge-hesap/server/config.ts` (`ensureLocalPgRuntime`)
      - `src/lib/belge-hesap/server/service.ts` (`sessionCookieName` → `isHttpsRequest`)
      - `src/app/api/belgeler/hesap/[action]/route.ts` (`authCookieAttributes`)
-4. **Bağımsız kabuk, shim ve yapılandırma farkları:**
+4. **Bağımsız kabuk, shim, CRLF ve yapılandırma farkları:**
    - `src/app/page.tsx`, `src/app/layout.tsx`, `src/app/globals.css` (ana portal kabuğu olmadan tek başına çalıştırma).
    - `src/lib/belge-ux-config.ts`, `src/lib/dokumantasyon/runtime-mode.ts`, `src/lib/belge-paylasim/request-validation.ts` (minimal uyumluluk shim'leri).
-   - `next.config.ts`: AI Studio iframe'i için `X-Frame-Options` çıkarıldı; `serverExternalPackages: ["@electric-sql/pglite"]` eklendi; `/sanal-tur/canli` ve `/sanal-tur/katil` için `Permissions-Policy: camera=(), microphone=(self), geolocation=()` korundu.
-   - `tsconfig.json`: `@/* -> ./src/*` eşlemesi eklendi; kurulu olmayan `playwright` importu nedeniyle yalnız `tests/canli-tur/rtc.ts` dışlandı.
-   - `scripts/check-selvi-tour.mjs` ve `tests/canli-tur/document.test.ts`: Fiziksel dosya `public/` altında yoksa `/tmp/selvi-cache-c308961b` önbelleğini okuyan yedek satır eklendi (ana projede `public/` önceliklidir).
+   - `.gitattributes`: Windows Git klonlarında CRLF dönüşümünün 9+ SHA-256 manifest özetini bozmasını önlemek için metin/kod/JSON dosyalarında `eol=lf`, ikili varlıklarda `binary` zorunlu kılar.
+   - `next.config.ts`: AI Studio iframe'i için `X-Frame-Options` çıkarıldı; `serverExternalPackages: ["@electric-sql/pglite"]` ve standalone derlemede SQL geçişlerinin/statik JSON'ların paketlenmesi için `outputFileTracingIncludes` eklendi; `/sanal-tur/canli` ve `/sanal-tur/katil` için `Permissions-Policy: camera=(), microphone=(self), geolocation=()` korundu.
+   - `tsconfig.json`: `@/* -> ./src/*` eşlemesi eklendi; `playwright` ve `esbuild` doğrudan `devDependencies` altına alındığı için `tests/canli-tur/rtc.ts` dışlaması kaldırıldı (tüm testler `tsc --noEmit` kapsamında).
+   - `scripts/check-selvi-tour.mjs`, `tests/canli-tur/document.test.ts` ve `tests/canli-tur/browser.mjs`: Fiziksel dosya `public/` altında yoksa `scene-cache.mjs` doğrulamalı çözücüsünü kullanır (ana projede `public/` önceliklidir).
 
 ## 4. Eklenen Bağımlılıklar, Ortam Değişkenleri ve Veri Sözleşmeleri
 
-- **Ana projede zaten bulunan (aynı sürümlerle kurulan) paketler:** `three@0.172.0`, `@types/three@0.172.0`, `zod@^4.4.3`, `bcryptjs@^3.0.3`, `@types/bcryptjs@^2.4.6`, `@neondatabase/serverless@^1.1.0`, `radix-ui@^1.4.3`, `server-only`, `tsx@^4.20.0`.
-- **Yalnız AI Studio yerel veritabanı için eklenen paket:** `@electric-sql/pglite@0.5.10` (ana projeye taşınması gerekmez).
+- **Ana projede zaten bulunan (aynı/uyumlu sürümlerle kurulan) paketler:** `three@0.172.0`, `@types/three@0.172.0`, `zod@^4.4.3`, `bcryptjs@^3.0.3`, `@types/bcryptjs@^2.4.6`, `@neondatabase/serverless@^1.1.0`, `radix-ui@^1.4.3`, `server-only`, `tsx@^4.20.0`, `playwright@^1.66.1`, `esbuild@^0.28.2`.
+- **Yalnız AI Studio yerel veritabanı için eklenen paket:** `@electric-sql/pglite@0.5.10` (ana projeye taşınması gerekmez; testlerde zaten kullanılıyorsa korunabilir).
 - **Gerekli ortam değişkeni adları (üretim / gerçek ortam — değerler burada tutulmaz):**
   - Zorunlu (Hesap + Kişisel Düzen + Canlı Tur): `DATABASE_URL`, `BELGE_ACCOUNT_ENABLED`, `CANLI_TUR_ENABLED`, `BELGE_ACCOUNT_PROFILE_KEY`, `BELGE_ACCOUNT_RATE_SALT`.
   - İsteğe bağlı (kısıtlı ağ/NAT ses aktarımı): `TURN_URL`, `TURN_USERNAME`, `TURN_CREDENTIAL`.
+  - İsteğe bağlı (yerel/çevrimdışı varlık taşınabilirliği): `SELVI_ASSETS_DIR`, `SELVI_CACHE_DIR`, `SELVI_ASSETS_BASE_URL`.
   - AI Studio şablon değişkenleri (yalnız AI özellik eklenirse): `GEMINI_API_KEY`, `APP_URL`.
 - **Değişen API ve veri sözleşmeleri:** **Yok.** `/api/sanal-tur`, `/api/sanal-tur/canli/*`, `/api/belgeler/hesap/*`, `selvi-layout-v1` ve `canli-tur-v1` sözleşmeleri tamamen korundu.
 
@@ -74,19 +82,20 @@ Aşağıdaki dizin ve dosyalar kaynaktan orijinal yolları ve dosya adlarıyla b
 - Yeni değişiklik yapıldıysa: `public/selvi/`, yeni sürümlü `public/selvi-<hash>/`, `db/migrations/`, `scripts/check-selvi-*`, `tests/canli-tur/`
 
 ### Ana Projeye Taşınmaması Gereken (AI Studio'ya Özel) Dosyalar
-- `src/lib/aistudio-compat/`
+- `src/lib/aistudio-compat/` ve `tests/aistudio-compat/scene-assets.test.ts`
 - `src/app/selvi/[...file]/route.ts`, `src/app/selvi-8ee10db5/[...file]/route.ts`, `scripts/warm-selvi-cache.mjs`
 - `src/app/page.tsx`, `src/app/layout.tsx`, `src/app/globals.css`, `next.config.ts`, `tsconfig.json`, `metadata.json`
 - `src/lib/belge-ux-config.ts`, `src/lib/dokumantasyon/runtime-mode.ts`, `src/lib/belge-paylasim/request-validation.ts`
 - `src/lib/belge-hesap/server/{config,service}.ts` ve `src/app/api/belgeler/hesap/[action]/route.ts` üzerindeki AI Studio adaptör satırları
-- `scripts/check-selvi-tour.mjs` ve `tests/canli-tur/document.test.ts` içindeki `/tmp/selvi-cache-c308961b` yedek satırları (ana projede gerekmez)
+- `scripts/check-selvi-tour.mjs`, `tests/canli-tur/document.test.ts` ve `tests/canli-tur/browser.mjs` içindeki `scene-cache.mjs` yedek çağrıları (ana projede statik `public/` doğrudan yeterlidir)
 - İkinci Beyin yönetim belgeleri (`AGENTS.md`, `MASTER.md`, `docs/*`) — ana portalın kendi belge yapısıyla çakışmaması için yalnız bilinçli kararla aktarılır
+- *Not:* `.gitattributes` (LF kuralı) Windows geliştirme ortamları için ana portala da faydalıdır; mevcutsa birleştirilebilir.
 
 ## 7. Geri Entegrasyon Adımları ve Gerçek Ortam Doğrulamaları
 
 1. `CHANGELOG.md`, `docs/brain/DECISIONS.md` ve Bölüm 5 üzerinden başlangıç commit'inden (`c308961b`) sonra yapılan tüm ürün değişikliklerini, yeni bağımlılıkları ve SQL geçişlerini incele.
 2. Ana projedeki güncel `main` ile üç yönlü (başlangıç `c308961b` ↔ bu depo ↔ ana proje güncel `main`) fark karşılaştırması yaparak yalnız "Geri Taşınacak Dosyalar" kapsamını aktar; AI Studio uyumluluk dosyalarını dahil etme.
-3. 3B sahne veya `selvi-8ee10db5.json` içindeki 16 dosyadan biri değiştiyse yeni sürümlü sahne klasörü + manifest oluştur (eski `public/selvi-8ee10db5/` arşivler için korunur).
+3. 3B sahne veya `selvi-8ee10db5.json` içindeki 16 dosyadan biri değiştiyse yeni sürümlü sahne klasörü + manifest oluştur (eski `public/selvi-8ee10db5/` arşivler için korunur; not: `document.ts` şu an `z.literal("selvi-8ee10db5")` kullandığı için v2 çıktığında çoklu sürüm kayıt haritasına geçilmelidir).
 4. Ana projede yerel + üretim kabul doğrulamalarını çalıştır:
    ```bash
    node --test scripts/check-selvi-tour.mjs
@@ -94,4 +103,5 @@ Aşağıdaki dizin ve dosyalar kaynaktan orijinal yolları ve dosya adlarıyla b
    node --import tsx --test tests/canli-tur/*.test.ts
    npm run build
    ```
+   *(Standalone çalıştırma kullanılıyorsa Next.js gereği `.next/static` klasörünü `.next/standalone/.next/static` altına kopyalamayı unutma.)*
 5. Gerçek ortamda tamamlanacak ek kontroller (fiziksel cihaz mikrofon/WebRTC/TURN, gerçek Neon kalıcılığı, çoklu cihaz dayanıklılığı, yayın sonrası HTTP bayt/SHA-256) için [docs/brain/VERIFICATION.md](./docs/brain/VERIFICATION.md) Bölüm 4'e bak.

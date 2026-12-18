@@ -19,6 +19,15 @@ const nextConfig: NextConfig = {
     ],
   },
   output: "standalone",
+  outputFileTracingIncludes: {
+    "/api/**": ["./db/migrations/*.sql"],
+    "/selvi/**": [
+      "./public/selvi/rooms.json",
+      "./public/selvi/MODELS.txt",
+      "./public/selvi/LICENSE-2.0.txt",
+    ],
+    "/selvi-8ee10db5/**": ["./public/selvi-8ee10db5/rooms.json"],
+  },
   transpilePackages: ["motion"],
   serverExternalPackages: ["@electric-sql/pglite"],
   async headers() {

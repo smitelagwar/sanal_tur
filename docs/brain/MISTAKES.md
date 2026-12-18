@@ -55,11 +55,60 @@ Her gerçek hata veya ortam tuzağı kök nedeni, kalıcı çözümü ve tekrar�
 - **Durum:** `ÇÖZÜLDÜ`
 
 ### H-006 — `tsc --noEmit` taramasının kurulu olmayan `playwright` paketine takılması
-- **Bölüm:** TypeScript yapılandırması (`tsconfig.json`)
+- **Bölüm:** TypeScript yapılandırması (`tsconfig.json`) ve `package.json`
 - **Belirti:** `tests/canli-tur/rtc.ts` dosyasındaki `playwright` importu nedeniyle `tsc --noEmit` hata verdi.
-- **Kök neden:** AI Studio konteynerinde `playwright-cli` global araç olarak var, ancak `playwright` npm paketi `package.json` içinde kurulu değil.
-- **Uygulanan çözüm:** `tsconfig.json` `exclude` listesine yalnızca `tests/canli-tur/rtc.ts` eklendi; geri kalan tüm uygulama ve test dosyaları sıkı tip denetiminde bırakıldı.
-- **Etkilenen dosyalar:** `tsconfig.json`.
-- **Tekrar önlemi:** Geri entegrasyonda ana portalın kendi `tsconfig` dosyasını koru (`MIGRATION.md`).
-- **Doğrulama:** `npx tsc --noEmit` 0 hata ile geçiyor.
+- **Kök neden:** `playwright` ve `esbuild` test bağımlılıkları `package.json` içinde tanımlanmamıştı; geçici çözüm olarak `rtc.ts` `tsconfig.json` `exclude` listesine alınmıştı.
+- **Uygulanan çözüm:** `playwright` ve `esbuild` doğrudan `devDependencies` altına eklendi ve `tests/canli-tur/rtc.ts` `tsconfig.json` `exclude` listesinden çıkarıldı.
+- **Etkilenen dosyalar:** `package.json`, `tsconfig.json`.
+- **Tekrar önlemi:** Testlerin import ettiği paketleri doğrudan `devDependencies` içinde tanımla; test dosyalarını `tsconfig.json` dışında bırakma.
+- **Doğrulama:** `npx tsc --noEmit` (`rtc.ts` dahil) 0 hata ile geçiyor.
 - **Durum:** `ÇÖZÜLDÜ`
+
+### H-007 — Standalone derlemede SQL geçiş dosyalarının paketlenmemesi (HTTP 503)
+- **Bölüm:** `next.config.ts` ve `src/lib/aistudio-compat/local-pg.ts`
+- **Belirti:** Gerçek bilgisayarda `npm run build` sonrası `node .next/standalone/server.js` çalıştırıldığında hesap kaydı HTTP `503` döndü.
+- **Kök neden:** Next.js standalone çıktı izleyicisi `fs.readFileSync("db/migrations/...")` çağrısındaki SQL dosyalarını otomatik kopyalamadı.
+- **Uygulanan çözüm:** `next.config.ts` içine `outputFileTracingIncludes` (`/api/**` için `./db/migrations/*.sql`, `/selvi/**` ve `/selvi-8ee10db5/**` için statik JSON/lisanslar) eklendi; `local-pg.ts` içinde hem `process.cwd()` hem `.next/standalone` kökünü arayan `resolveMigrationPath` yazıldı.
+- **Etkilenen dosyalar:** `next.config.ts`, `src/lib/aistudio-compat/local-pg.ts`.
+- **Tekrar önlemi:** Dinamik `fs.readFileSync` ile okunan tüm çalışma zamanı dosyalarını `outputFileTracingIncludes` içine ekle.
+- **Doğrulama:** `next.config.ts` temiz yükleniyor, `local-pg.ts` 40/40 test + canlı HTTP 200 geçti (standalone çalıştırma gerçek PC'de sonraki çekmede tekrar doğrulanacak).
+- **Durum:** `DÜZELTİLDİ (PC STANDALONE DOĞRULAMASI BEKLİYOR)`
+
+### H-008 — Windows Git CRLF dönüşümünün 9 SHA-256 manifest özetini bozması
+- **Bölüm:** Git satır sonu ayarları ve `src/lib/canli-tur/selvi-8ee10db5.json`
+- **Belirti:** Windows üzerinde `core.autocrlf=true` ile klonlanan depoda `document.test.ts` içindeki 9 metin/kaynak dosyasının SHA-256 özeti uyuşmadı.
+- **Kök neden:** Depoda `.gitattributes` yoktu; Windows Git metin dosyalarını CRLF'ye çevirince bayt düzeyindeki SHA-256 değişti.
+- **Uygulanan çözüm:** Kök dizine `.gitattributes` eklendi: metin/kod/JSON/SQL/MD dosyalarında `eol=lf`, ikili varlıklarda (`.bin`, `.webp`, `.png`, `.jpg`, `.woff2`) `binary` zorunlu kılındı; 17 manifest metin dosyasının tamamının LF olduğu doğrulandı.
+- **Etkilenen dosyalar:** `.gitattributes`.
+- **Tekrar önlemi:** SHA-256 doğrulanan metin/JSON/kod dosyalarında asla CRLF kullanma ve SHA-256 doğrulamasını gevşetme (`K-002`).
+- **Doğrulama:** 17/17 manifest metin dosyası 0 CRLF; `document.test.ts` 69/69 SHA-256 geçti.
+- **Durum:** `ÇÖZÜLDÜ`
+
+### H-009 — `tests/canli-tur/browser.mjs` 79. satırda `ENOENT: public/selvi-8ee10db5/1.webp`
+- **Bölüm:** Tarayıcı entegrasyon testi (`tests/canli-tur/browser.mjs`)
+- **Belirti:** Gerçek PC'de `browser.mjs` çalıştırıldığında `public/selvi-8ee10db5/1.webp` bulunamadığı için test başarısız oldu.
+- **Kök neden:** `browser.mjs`, ikili varlıkları tek-kopya doğrulamalı çözücü yerine doğrudan `public/` altından okuyordu.
+- **Uygulanan çözüm:** `browser.mjs`, `/selvi/*` ve `/selvi-8ee10db5/*` istekleri için `src/lib/aistudio-compat/scene-cache.mjs` içindeki `resolveSceneAssetBytes` fonksiyonunu kullanacak şekilde güncellendi.
+- **Etkilenen dosyalar:** `tests/canli-tur/browser.mjs`, `src/lib/aistudio-compat/scene-cache.mjs`.
+- **Tekrar önlemi:** Yeni testler ikili sahne varlıklarını okurken daima `scene-cache.mjs` çözücüsünü kullanmalı (`public/` varsa doğrudan oradan okur).
+- **Doğrulama:** `resolveSceneAssetBytes` 3 yeni regresyon testi ve `/selvi-8ee10db5/1.webp` HTTP 200 ile doğrulandı; `browser.mjs` tam tarayıcı koşusu yerel PC'de doğrulanacak.
+- **Durum:** `DÜZELTİLDİ (PC BROWSER.MJS DOĞRULAMASI BEKLİYOR)`
+
+### H-010 — `public/selvi/` güncellendiğinde `/selvi-8ee10db5/*` yolunun erken `409` dönmesi
+- **Bölüm:** Sahne varlık sunucusu (`src/lib/aistudio-compat/scene-assets.ts`, `scene-cache.mjs`)
+- **Belirti:** `public/selvi/<dosya>` gelecekte yeni modelle değiştiğinde `/selvi-8ee10db5/<dosya>` önce `public/selvi/` okuyup önbelleğe veya sabit commit'e bakmadan hemen `409` dönüyordu.
+- **Kök neden:** Sürümlü rota çözüm sırası `public/selvi/` uyuşmazlığında diğer doğrulanmış kaynakları denemeden işlemi kesiyordu.
+- **Uygulanan çözüm:** `scene-cache.mjs` çözüm sırası `public/selvi-8ee10db5` → `SELVI_ASSETS_DIR` → önbellek (`SELVI_CACHE_DIR` / `os.tmpdir()`) → hash eşleşiyorsa `public/selvi` → sabit commit (`SELVI_ASSETS_BASE_URL`) olarak düzeltildi; yalnız hiçbir doğrulanmış kaynak yoksa `409`/`503` döner.
+- **Etkilenen dosyalar:** `src/lib/aistudio-compat/scene-cache.mjs`, `src/lib/aistudio-compat/scene-assets.ts`, `tests/aistudio-compat/scene-assets.test.ts`.
+- **Tekrar önlemi:** Sürümlü sahne yolları canlı `public/selvi/` değişikliklerinden asla etkilenmemeli; regresyon testi (`scene-assets.test.ts`) her değişiklikte koşulmalı.
+- **Doğrulama:** `tests/aistudio-compat/scene-assets.test.ts` (3/3 geçti).
+- **Durum:** `ÇÖZÜLDÜ`
+
+### H-011 — AI Studio konteynerinde uyumsuz `chrome-headless-shell` ile Playwright çalıştırmanın konteyneri kilitlemesi
+- **Bölüm:** AI Studio test ortamı (`tests/canli-tur/browser.mjs`)
+- **Belirti:** `playwright@1.66.1`, konteynerdeki eski `/ms-playwright/chromium_headless_shell-1247` ikilisine yönlendirildiğinde süreç asılı kalıp dosya sistemi zaman aşımı üretti.
+- **Kök neden:** Playwright istemci sürümü (`1.66` / revizyon 1260) ile konteynerdeki ön kurulu headless shell (1247) protokol uyumsuzluğu.
+- **Uygulanan çözüm:** Konteyner yeniden başlatıldı; `tests/canli-tur/browser.mjs` tam tarayıcı koşusunun yalnız uyumlu Chromium bulunan yerel ortamda (`npx playwright install chromium`) çalıştırılması kuralı eklendi.
+- **Etkilenen dosyalar:** Yok (ortam kullanım kuralı).
+- **Tekrar önlemi:** AI Studio konteynerinde `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` ile uyumsuz `chrome-headless-shell` sürümü başlatma.
+- **Durum:** `KONTROL ALTINDA`

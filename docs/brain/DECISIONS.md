@@ -75,3 +75,11 @@ Projenin önemli mimari ve tasarımsal kararları kısa ADR kayıtları halinde 
 - **Alternatifler:** AI Studio'da test edilemeyen özellikleri kapatmak/kaldırmak (`K-010` ile reddedildi) veya geçici konteyner önbelleğine kalıcı bağımlılık kurmak (`K-011` ile reddedildi).
 - **Etkilenen bölümler:** Tüm geliştirme akışı, `MIGRATION.md`, `VERIFICATION.md`, `src/lib/aistudio-compat/`.
 - **Yeniden değerlendirme koşulu:** Ana portalla tek depoya geçildiğinde AI Studio uyumluluk katmanı kaldırılır.
+
+### ADR-010 — AI Studio'da Next 15 korunurken Next 16 uyumu ve platformlar arası `scene-cache.mjs` katmanı
+- **Tarih:** 2026-12-18 (Taşınabilirlik sertleştirmesi — `0.1.2-portability-hardening`)
+- **Karar:** (1) AI Studio geliştirme ortamında yönetilen `DISABLE_HMR` webpack kancası nedeniyle `next@15` korunur, ancak 42 çekirdek ürün modülünün tamamı ana portalın `next@16.4.6` / `react@19.2.3` sürümüyle uyumlu tutulur. (2) Sabit `/tmp` yerine `os.tmpdir()` + `SELVI_CACHE_DIR` / `SELVI_ASSETS_DIR` / `SELVI_ASSETS_BASE_URL` destekleyen `scene-cache.mjs` ile hem Windows/macOS/Linux taşınabilirliği hem de `public/selvi/` güncellendiğinde eski `/selvi-8ee10db5/*` arşivlerinin korunması sağlanır.
+- **Gerekçe:** AI Studio içinde Next 16'ya geçmek yönetilen dev sunucusunu bozma riski taşır; ayrıca Windows PC testlerinde CRLF, standalone SQL eksikliği, sabit `/tmp` ve erken `409` sorunları tespit edildi.
+- **Alternatifler:** AI Studio içinde `next@16`'ya zorla yükseltmek (yüksek dev sunucu bozulma riski) veya ikili dosyaları depoya geri koymak (`H-001` eşitleme kilidi).
+- **Etkilenen bölümler:** `src/lib/aistudio-compat/scene-cache.mjs`, `scene-assets.ts`, `local-pg.ts`, `next.config.ts`, `.gitattributes`, `MIGRATION.md`.
+- **Yeniden değerlendirme koşulu:** AI Studio platform şablonu resmen Next 16'ya geçtiğinde bu depo da Next 16'ya yükseltilebilir.

@@ -30,22 +30,16 @@ for (const [name, edit] of Object.entries(invalid))
     edit(d);
     assert.throws(() => validate(d));
   });
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import manifest from "../../src/lib/canli-tur/selvi-8ee10db5.json";
+import { resolveSceneAssetSync } from "../../src/lib/aistudio-compat/scene-cache.mjs";
 test("Selvi kaynak ve paket bütünlüğü", () => {
   for (const [file, hash] of Object.entries(manifest)) {
-    const versioned = file.replace("public/selvi/", "public/selvi-8ee10db5/");
-    const cached = file.startsWith("public/selvi/")
-      ? "/tmp/selvi-cache-c308961b/" + file.slice("public/selvi/".length)
-      : null;
-    const target = existsSync(versioned)
-      ? versioned
-      : existsSync(file)
-        ? file
-        : cached && existsSync(cached)
-          ? cached
-          : versioned;
+    const target = file.startsWith("public/selvi/")
+      ? (resolveSceneAssetSync("selvi-8ee10db5", file.slice("public/selvi/".length)) ??
+          file.replace("public/selvi/", "public/selvi-8ee10db5/"))
+      : file;
     assert.equal(createHash("sha256").update(readFileSync(target)).digest("hex"), hash, file);
   }
 });

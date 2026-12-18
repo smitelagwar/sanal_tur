@@ -3,6 +3,7 @@ import { chromium } from "playwright";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
+import { resolveSceneAssetBytes } from "../../src/lib/aistudio-compat/scene-cache.mjs";
 
 test("salt okunur dosya, üç ayrı bağlamda kamera ve lazer", { timeout: 150000 }, async () => {
   const result = await build({
@@ -49,7 +50,12 @@ test("salt okunur dosya, üç ayrı bağlamda kamera ve lazer", { timeout: 15000
       },
     ],
   });
-  const browser = await chromium.launch({ args: ["--enable-unsafe-swiftshader"] });
+  const browser = await chromium.launch({
+    args: ["--enable-unsafe-swiftshader"],
+    ...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH
+      ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH }
+      : {}),
+  });
   try {
     const pages=[];
     for (const width of [1100, 390, 800]) {
@@ -75,8 +81,14 @@ test("salt okunur dosya, üç ayrı bağlamda kamera ve lazer", { timeout: 15000
               result.outputFiles.find((f) => f.path.endsWith(u.pathname.slice(1))).contents,
             ),
           });
-        if (/^\/selvi(?:-8ee10db5)?\/[\w.-]+$/.test(u.pathname))
-          return route.fulfill({ body: await readFile("public" + u.pathname) });
+        const assetMatch = /^\/(selvi(?:-8ee10db5)?)\/([\w.-]+)$/.exec(u.pathname);
+        if (assetMatch) {
+          const resolved = await resolveSceneAssetBytes(assetMatch[1], assetMatch[2]);
+          if (resolved.ok && resolved.bytes) {
+            return route.fulfill({ status: 200, body: resolved.bytes });
+          }
+          return route.fulfill({ status: resolved.status, body: "" });
+        }
         unexpected.push(u.pathname);
         return route.abort();
       });
