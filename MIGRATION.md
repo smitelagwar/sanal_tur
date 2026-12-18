@@ -1,67 +1,97 @@
-# Taşıma ve Geri Entegrasyon Rehberi (MIGRATION)
+# MIGRATION.md — Taşıma ve Ana Projeye Geri Entegrasyon Rehberi
 
-## Kaynak Bilgisi
+Bu belge, bu AI Studio deposunda geliştirilen değişikliklerin ana mühendislik portalına (`smitelagwar/muhendislik-site`) güvenli ve kayıpsız biçimde geri aktarılması için tek yetkili rehberdir.
 
-- **Kaynak depo:** `https://github.com/smitelagwar/muhendislik-site` (`main` dalı)
-- **Taşıma commit kimliği:** `c308961b9d062b8c9453272ed9ab9508417145cc`
-- **Sahne sürümü:** `selvi-8ee10db5` (manifest: `src/lib/canli-tur/selvi-8ee10db5.json`)
-- **Bütünlük doğrulaması:** 69/69 SHA-256 eşleşti (53 sahne varlığı + 16 çekirdek kaynak/JSON dosyası).
+## 1. Kaynak ve Temel Sürüm Bilgisi
 
-## Birebir (Değiştirilmeden) Alınan Dosyalar
+- **Orijinal GitHub deposu:** `https://github.com/smitelagwar/muhendislik-site` (`main` dalı)
+- **Kaynak commit kimliği:** `c308961b9d062b8c9453272ed9ab9508417145cc`
+- **İlk taşınan sürüm:** `0.1.0-baseline` (2026-12-18) · Güncel: `0.1.1-second-brain`
+- **Sahne sürümü:** `selvi-8ee10db5` (manifest: `src/lib/canli-tur/selvi-8ee10db5.json` — 69/69 SHA-256 doğrulandı)
 
-Aşağıdaki dizin ve dosyalar kaynaktan byte-byte değiştirilmeden taşınmıştır:
+## 2. Orijinal Dosya Yolları (Birebir Korunan Çekirdek)
 
-- `public/selvi/` (55 dosya — `.bin`, `.webp`, `.png`, `rooms.json`, `MODELS.txt`, `LICENSE-2.0.txt`)
-- `public/selvi-8ee10db5/` (53 dosya — Canlı Tur sürümlü sahne paketi)
-- `src/app/fonts/` (IBM Plex Sans / Mono woff2 ve `IBM-Plex-OFL.txt`)
-- `src/app/sanal-tur/**` (tüm 29 dosya: normal tur, editör, kütüphane, Canlı Tur stüdyosu, davet sayfası)
+Aşağıdaki dizin ve dosyalar kaynaktan orijinal yolları ve dosya adlarıyla birebir taşınmıştır (52/52 kaynak dosya eşleşmesi doğrulandı):
+
+- `src/app/sanal-tur/**` (29 dosya — 16 manifest-özetli kaynak/JSON dosyası byte-byte aynı)
 - `src/app/api/sanal-tur/route.ts` ve `src/app/api/sanal-tur/canli/[[...path]]/route.ts`
-- `src/lib/canli-tur/**` (tüm 10 dosya)
+- `src/lib/canli-tur/**` (10 dosya)
+- `src/app/fonts/` (IBM Plex Sans / Mono woff2 ve `IBM-Plex-OFL.txt`)
 - `src/components/belge-hesap/{account-provider,account-dialog,account-profile-form,account-trigger}.tsx`
 - `src/lib/belge-hesap/{account-draft-cleanup,credentials-schema,formatters,profile-schema}.ts`
 - `src/lib/belge-hesap/server/{crypto,profile}.ts`
 - `db/migrations/{010_belge_hesap,012_selvi_layout,013_canli_tur}.sql`
-- `scripts/{check-selvi-tour.mjs,check-selvi-editor.ts,prepare-belge-account.mjs}`
-- `tests/canli-tur/**`
+- `scripts/{check-selvi-editor.ts,prepare-belge-account.mjs}` ve `tests/canli-tur/**` (yalnız aşağıda belirtilen 2 test dosyasında yedek önbellek satırı var)
+- `public/selvi/{rooms.json,MODELS.txt,LICENSE-2.0.txt}` ve `public/selvi-8ee10db5/rooms.json`
 
-## AI Studio Ortamına Özel Uyarlamalar (İzole Katman)
+## 3. AI Studio Ortamına Özel İzole Uyarlamalar
 
-Geri entegrasyonda kolayca ayrılabilmesi için AI Studio uyarlamaları ayrı dosyalarda tutulmuştur:
-
-1. **İzole yerel veritabanı (`src/lib/aistudio-compat/local-pg.ts`, `src/instrumentation.ts`):**
-   - `DATABASE_URL` (veya `VERCEL`) ortam değişkeni tanımlı değilse süreç belleğinde `@electric-sql/pglite` başlatır, `010`/`012`/`013` SQL dosyalarını uygular ve `@neondatabase/serverless` HTTP çağrılarını (`api.invalid`) PGlite'a yönlendirir.
-   - Gerçek `DATABASE_URL` veya `VERCEL` tanımlandığında tamamen devre dışı kalır; üretim veritabanına dokunmaz.
-   - Not: Bellek içi PGlite verisi sunucu yeniden başlatıldığında sıfırlanır. Kalıcı çok kullanıcılı üretim için gerçek PostgreSQL/Neon ortam değişkenleri (`.env.example`) ve kısıtlı ağlarda WebRTC ses için isteğe bağlı `TURN_URL`/`TURN_USERNAME`/`TURN_CREDENTIAL` gerekir.
-2. **Ters proxy ve iframe oturum uyumluluğu (`src/lib/aistudio-compat/request-context.ts`):**
-   - Cloud Run / AI Studio önizleme iframe'inde `x-forwarded-proto` ve `x-forwarded-host` başlıklarını tanır; HTTPS iframe içinde çerezlerin çalışması için `SameSite=None; Secure; Partitioned`, düz `http://localhost` testlerinde `SameSite=Lax` uygular.
-   - Bu yardımcıya yalnızca şu 3 dosyada 1–2 satırlık çağrı eklendi:
-     - `src/lib/belge-hesap/server/config.ts` (`ensureLocalPgRuntime` çağrısı)
-     - `src/lib/belge-hesap/server/service.ts` (`sessionCookieName` içinde `isHttpsRequest`)
+1. **Tek-kopya, SHA-256 doğrulamalı sahne varlığı sunumu (`src/lib/aistudio-compat/scene-assets.ts`, `src/app/selvi/[...file]/route.ts`, `src/app/selvi-8ee10db5/[...file]/route.ts`, `scripts/warm-selvi-cache.mjs`):**
+   - AI Studio dosya eşitleme sınırını aşmamak için 52 ikili varlık (~53 MB × 2 = 106 MB) çalışma dizinine iki kez yazılmaz.
+   - `public/selvi/` ve `public/selvi-8ee10db5/` altında doğrudan statik import edilen `rooms.json` ve lisans dosyaları tutulur; 52 ikili varlık `/tmp/selvi-cache-c308961b` önbelleğinden veya sabit commit'ten (`c308961b`) indirilip `selvi-8ee10db5.json` SHA-256 özetiyle doğrulanarak `/selvi/*` ve `/selvi-8ee10db5/*` yollarında sunulur (uyuşmazlıkta sürümlü rota `409` döner).
+   - **Model/varlık farkı:** Yok. Tüm geometriler, dokular, çözünürlükler ve SHA-256 özetleri ana projeyle byte-byte aynıdır.
+2. **İzole, tembel PGlite yerel veritabanı (`src/lib/aistudio-compat/local-pg.ts`):**
+   - `DATABASE_URL` ve `VERCEL` yokken ilk SQL sorgusunda bellek içi `@electric-sql/pglite` başlatır, gerçek `010`/`012`/`013` SQL dosyalarını uygular ve `@neondatabase/serverless` isteklerini (`ep-test.invalid`, `api.invalid`) `globalThis.fetch` + `neonConfig.fetchFunction` üzerinden PGlite'a yönlendirir.
+   - `NEXT_PHASE === "phase-production-build"` veya gerçek `DATABASE_URL`/`VERCEL` varlığında tamamen devre dışı kalır.
+   - **Veritabanı şema farkı:** Yok. `010`, `012`, `013` SQL dosyaları değiştirilmemiştir.
+3. **Ters proxy HTTPS ve iframe oturum uyumu (`src/lib/aistudio-compat/request-context.ts`):**
+   - `x-forwarded-proto` / `x-forwarded-host` başlıklarını tanır; HTTPS iframe'de `__Host-belge-account` için `SameSite=None; Secure; Partitioned`, düz `http://localhost` için `SameSite=Lax` uygular.
+   - Yalnız şu 3 dosyada 1–2 satırlık çağrı eklendi:
+     - `src/lib/belge-hesap/server/config.ts` (`ensureLocalPgRuntime`)
+     - `src/lib/belge-hesap/server/service.ts` (`sessionCookieName` → `isHttpsRequest`)
      - `src/app/api/belgeler/hesap/[action]/route.ts` (`authCookieAttributes`)
-3. **Bağımsız portal kabuğu ve minimal shim dosyaları:**
-   - `src/app/page.tsx`: Ana rotayı doğrudan `src/app/sanal-tur/page.tsx` bileşenine bağlar.
-   - `src/app/layout.tsx` & `src/app/globals.css`: Portalın geri kalanını taşımadan IBM Plex yazı tiplerini ve koyu/açık renk değişkenlerini sağlar.
-   - `src/lib/belge-ux-config.ts`: `account-draft-cleanup.ts` dosyasının değiştirilmeden derlenmesi için boş belge listeli minimal uyumluluk arayüzü.
-   - `src/lib/dokumantasyon/runtime-mode.ts` ve `src/lib/belge-paylasim/request-validation.ts`: Yalnızca Sanal Tur/Hesap tarafından kullanılan `getDatabaseUrl` ve `validateSameOrigin` fonksiyonlarını içerir.
-   - `next.config.ts`: AI Studio önizleme iframe'ini engellememek için `X-Frame-Options: SAMEORIGIN` başlığı çıkarıldı; Canlı Tur için `Permissions-Policy: camera=(), microphone=(self), geolocation=()` korundu.
-   - Next.js sürümü: AI Studio konteynerindeki mevcut `next@^15.4.9` ve `react@^19.2.1` korundu; `three@0.172.0` kaynak projeyle birebir aynı sürümde kuruldu.
+4. **Bağımsız kabuk, shim ve yapılandırma farkları:**
+   - `src/app/page.tsx`, `src/app/layout.tsx`, `src/app/globals.css` (ana portal kabuğu olmadan tek başına çalıştırma).
+   - `src/lib/belge-ux-config.ts`, `src/lib/dokumantasyon/runtime-mode.ts`, `src/lib/belge-paylasim/request-validation.ts` (minimal uyumluluk shim'leri).
+   - `next.config.ts`: AI Studio iframe'i için `X-Frame-Options` çıkarıldı; `serverExternalPackages: ["@electric-sql/pglite"]` eklendi; `/sanal-tur/canli` ve `/sanal-tur/katil` için `Permissions-Policy: camera=(), microphone=(self), geolocation=()` korundu.
+   - `tsconfig.json`: `@/* -> ./src/*` eşlemesi eklendi; kurulu olmayan `playwright` importu nedeniyle yalnız `tests/canli-tur/rtc.ts` dışlandı.
+   - `scripts/check-selvi-tour.mjs` ve `tests/canli-tur/document.test.ts`: Fiziksel dosya `public/` altında yoksa `/tmp/selvi-cache-c308961b` önbelleğini okuyan yedek satır eklendi (ana projede `public/` önceliklidir).
 
-## Ana Projeye Geri Entegrasyon Yöntemi
+## 4. Eklenen Bağımlılıklar, Ortam Değişkenleri ve Veri Sözleşmeleri
 
-Bu depoda yapılan yeni geliştirmeleri `muhendislik-site` deposuna geri aktarırken:
+- **Ana projede zaten bulunan (aynı sürümlerle kurulan) paketler:** `three@0.172.0`, `@types/three@0.172.0`, `zod@^4.4.3`, `bcryptjs@^3.0.3`, `@types/bcryptjs@^2.4.6`, `@neondatabase/serverless@^1.1.0`, `radix-ui@^1.4.3`, `server-only`, `tsx@^4.20.0`.
+- **Yalnız AI Studio yerel veritabanı için eklenen paket:** `@electric-sql/pglite@0.5.10` (ana projeye taşınması gerekmez).
+- **Gerekli ortam değişkeni adları (üretim / gerçek ortam — değerler burada tutulmaz):**
+  - Zorunlu (Hesap + Kişisel Düzen + Canlı Tur): `DATABASE_URL`, `BELGE_ACCOUNT_ENABLED`, `CANLI_TUR_ENABLED`, `BELGE_ACCOUNT_PROFILE_KEY`, `BELGE_ACCOUNT_RATE_SALT`.
+  - İsteğe bağlı (kısıtlı ağ/NAT ses aktarımı): `TURN_URL`, `TURN_USERNAME`, `TURN_CREDENTIAL`.
+  - AI Studio şablon değişkenleri (yalnız AI özellik eklenirse): `GEMINI_API_KEY`, `APP_URL`.
+- **Değişen API ve veri sözleşmeleri:** **Yok.** `/api/sanal-tur`, `/api/sanal-tur/canli/*`, `/api/belgeler/hesap/*`, `selvi-layout-v1` ve `canli-tur-v1` sözleşmeleri tamamen korundu.
 
-1. **Doğrudan kopyalanacak (çekirdek) dizinler:**
-   - `src/app/sanal-tur/`
-   - `src/app/api/sanal-tur/`
-   - `src/lib/canli-tur/`
-   - Değişiklik olduysa `public/selvi/`, `public/selvi-8ee10db5/`, `db/migrations/`, `scripts/check-selvi-*`, `tests/canli-tur/`
-2. **Geri taşınmayacak (yalnız AI Studio'ya özel) dosyalar:**
-   - `src/lib/aistudio-compat/`
-   - `src/instrumentation.ts`
-   - `src/app/page.tsx`, `src/app/layout.tsx`, `src/app/globals.css`
-   - `src/lib/belge-ux-config.ts`, `src/lib/dokumantasyon/runtime-mode.ts`, `src/lib/belge-paylasim/request-validation.ts`
-   - `src/lib/belge-hesap/server/{config,service}.ts` ve `src/app/api/belgeler/hesap/[action]/route.ts` üzerindeki AI Studio adaptör satırları (ana projede bunların kendi sürümleri zaten mevcuttur).
-3. **Kontrol listesi:**
-   - `CHANGELOG.md` ve `package.json` üzerinden yeni eklenen bağımlılıkları kontrol edin.
-   - Sahne dosyası değiştiyse yeni sürümlü klasör + manifest oluşturun (`Sanal Tur - Teknik Rehber` Bölüm 4).
-   - Ana projede `check-selvi-tour.mjs`, `check-selvi-editor.ts` ve `tests/canli-tur/*.test.ts` testlerini çalıştırın.
+## 5. Değişiklik İzleme (Devir Alacak Ajan İçin Canlı Tablo)
+
+> **Devir bağlamı:** Bu depo yeni bir GitHub deposu olarak paylaşılacak ve ana projeye (`smitelagwar/muhendislik-site`) erişimi olan başka bir yapay zekâ ajanı tarafından entegre edilecektir. Ana proje bu sırada bağımsız ilerlemiş olabileceği için tüm farklar başlangıç commit'ine (`c308961b`) göre burada izlenir; yeni depo adından ve ortamdan bağımsızdır.
+
+- **Ana projeye aktarılacak yeni/değiştirilen ürün dosyaları:** *(Henüz yok — şu an temel taşıma ve hafıza kurulumu tamamlandı; yeni özellik geliştirildikçe buraya satır satır eklenecek.)*
+- **Bilinçli olarak kaldırılan ürün özellikleri / dosyalar:** *(Yok — AI Studio kısıtları nedeniyle hiçbir gerçek sistem özelliği kaldırılmadı.)*
+- **3B varlık kaynakları ve taşınabilirlik:** Mevcut 53 sahne varlığı `c308961b` commit'indeki `public/selvi/` ile byte-byte aynıdır; yeni model/doku eklendiğinde geçici konteyner `/tmp` dizinine bırakılmayacak, depo içinde veya doğrulanmış kalıcı kaynakla belgelenerek taşınacaktır (`K-011`).
+
+## 6. Ana Projeye Geri Entegrasyon Haritası
+
+### Geri Taşınacak Dosyalar (Değişiklik Olduğunda)
+- `src/app/sanal-tur/**`
+- `src/app/api/sanal-tur/**`
+- `src/lib/canli-tur/**`
+- Yeni değişiklik yapıldıysa: `public/selvi/`, yeni sürümlü `public/selvi-<hash>/`, `db/migrations/`, `scripts/check-selvi-*`, `tests/canli-tur/`
+
+### Ana Projeye Taşınmaması Gereken (AI Studio'ya Özel) Dosyalar
+- `src/lib/aistudio-compat/`
+- `src/app/selvi/[...file]/route.ts`, `src/app/selvi-8ee10db5/[...file]/route.ts`, `scripts/warm-selvi-cache.mjs`
+- `src/app/page.tsx`, `src/app/layout.tsx`, `src/app/globals.css`, `next.config.ts`, `tsconfig.json`, `metadata.json`
+- `src/lib/belge-ux-config.ts`, `src/lib/dokumantasyon/runtime-mode.ts`, `src/lib/belge-paylasim/request-validation.ts`
+- `src/lib/belge-hesap/server/{config,service}.ts` ve `src/app/api/belgeler/hesap/[action]/route.ts` üzerindeki AI Studio adaptör satırları
+- `scripts/check-selvi-tour.mjs` ve `tests/canli-tur/document.test.ts` içindeki `/tmp/selvi-cache-c308961b` yedek satırları (ana projede gerekmez)
+- İkinci Beyin yönetim belgeleri (`AGENTS.md`, `MASTER.md`, `docs/*`) — ana portalın kendi belge yapısıyla çakışmaması için yalnız bilinçli kararla aktarılır
+
+## 7. Geri Entegrasyon Adımları ve Gerçek Ortam Doğrulamaları
+
+1. `CHANGELOG.md`, `docs/brain/DECISIONS.md` ve Bölüm 5 üzerinden başlangıç commit'inden (`c308961b`) sonra yapılan tüm ürün değişikliklerini, yeni bağımlılıkları ve SQL geçişlerini incele.
+2. Ana projedeki güncel `main` ile üç yönlü (başlangıç `c308961b` ↔ bu depo ↔ ana proje güncel `main`) fark karşılaştırması yaparak yalnız "Geri Taşınacak Dosyalar" kapsamını aktar; AI Studio uyumluluk dosyalarını dahil etme.
+3. 3B sahne veya `selvi-8ee10db5.json` içindeki 16 dosyadan biri değiştiyse yeni sürümlü sahne klasörü + manifest oluştur (eski `public/selvi-8ee10db5/` arşivler için korunur).
+4. Ana projede yerel + üretim kabul doğrulamalarını çalıştır:
+   ```bash
+   node --test scripts/check-selvi-tour.mjs
+   node --import tsx --test scripts/check-selvi-editor.ts
+   node --import tsx --test tests/canli-tur/*.test.ts
+   npm run build
+   ```
+5. Gerçek ortamda tamamlanacak ek kontroller (fiziksel cihaz mikrofon/WebRTC/TURN, gerçek Neon kalıcılığı, çoklu cihaz dayanıklılığı, yayın sonrası HTTP bayt/SHA-256) için [docs/brain/VERIFICATION.md](./docs/brain/VERIFICATION.md) Bölüm 4'e bak.

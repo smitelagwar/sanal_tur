@@ -1,45 +1,63 @@
-# Mustafa Selvi · 3B Sanal Tur ve Canlı Tur
+# PROJECT.md — Mustafa Selvi · 3B Sanal Tur ve Canlı Tur
 
-Bu depo, [smitelagwar/muhendislik-site](https://github.com/smitelagwar/muhendislik-site) mühendislik portalı içerisindeki **3B Sanal Tur**, **3B Eşya Düzenleme Sistemi** ve **Canlı Tur** modüllerinin Google AI Studio ortamında bağımsız geliştirme ve geri entegrasyon amacıyla taşınmış kopyasıdır.
+Bu belge projenin yaşayan teknik rehberidir. Hafıza yönetimi için [MASTER.md](./MASTER.md), anlık durum için [docs/STATUS.md](./docs/STATUS.md), ana portala geri aktarım için [MIGRATION.md](./MIGRATION.md) dosyasına bak.
 
-## Amaç
+## 1. Amaç ve Kapsam
 
-İnşaat mühendisliği ve mimarlık uygulamaları için tarayıcıda gerçek zamanlı çalışan bir 3B görselleştirme, eşya düzenleme, sunum ve usta/müşteri iş birliği platformudur.
+[smitelagwar/muhendislik-site](https://github.com/smitelagwar/muhendislik-site) mühendislik portalı içerisindeki **3B Sanal Tur**, **3B Eşya Düzenleme Sistemi** ve **Canlı Tur** modüllerinin Google AI Studio üzerinde özgürce geliştirilmesi (tasarım, özellik, model/malzeme ve performans ilerletmeleri) ve ileride yeni bir GitHub deposu üzerinden başka bir yapay zekâ ajanı aracılığıyla ana portala temiz biçimde geri entegre edilmesi.
 
-- **Proje kapsamı:** Mustafa Selvi 2. normal katı — 6 daire (`D10`–`D15`) + ortak kat holü (`0`), toplam 77 oda başlangıç konumu.
-- **Sanal Tur (`/`, `/sanal-tur`):** Three.js 0.172.0 tabanlı gerçek zamanlı 3B gezinti, kat planı, gündüz/akşam ışığı, 28 görselli render galerisi, masaüstü FPS ve mobil dokunmatik kontroller.
-- **3B Düzenleme Sistemi:** 1.168 düzenlenebilir eşya grubu, görsel kütüphane, yüzey/zemin hizalama, çakışma denetimi, geri al/yinele, hesaba otomatik sürümlü kayıt (`selvi_layouts`) ve `selvi-layout-v1` JSON dışa aktarımı.
-- **Canlı Tur (`/sanal-tur/canli`, `/sanal-tur/katil`):** Hesaplı ve davetli çoklu katılımcı oturumları, ortak kamera, WebRTC sesli görüşme, geçici lazer, Elektrik/Dekorasyon/Şantiye işaretleme ve çizim araçları, öncesi/sonrası karşılaştırması, inceleme izinli arşiv (`canli-tur-v1`) ve JSON içe/dışa aktarımı.
+> **Taşınabilirlik ilkesi:** Bu depodaki tüm geliştirmeler depo adından ve AI Studio konteynerindeki geçici dosyalardan bağımsız çalışacak şekilde tasarlanır; AI Studio uyarlamaları `src/lib/aistudio-compat/` altında izole tutulur ve devir ayrıntıları [MIGRATION.md](./MIGRATION.md) içinde izlenir.
 
-## Teknoloji Yığını
+- **Mimari kapsam:** Mustafa Selvi 2. normal katı — 6 daire (`D10`–`D15`) + ortak kat holü (`0`), toplam **77 oda başlangıç konumu**.
+- **Normal Tur (`/`, `/sanal-tur`):** Hesapsız 3B gezinti, kat planı, gündüz/akşam ışığı, 28 görselli render galerisi, masaüstü FPS/fare ve mobil dokunmatik kontroller.
+- **3B Düzenleyici:** 1.168 hareketli eşya grubu, görsel kütüphane, yüzey/duvar/zemin hizalama, çakışma denetimi, 90° döndürme, geri al/yinele, hesaba otomatik sürümlü kayıt (`selvi_layouts`) ve `selvi-layout-v1` JSON dışa aktarım.
+- **Canlı Tur (`/sanal-tur/canli`, `/sanal-tur/katil`):** Hesaplı ve davetli çoklu katılımcı oturumları, yönetici kontrollü kamera, WebRTC ses/veri, geçici lazer, Elektrik/Dekorasyon/Şantiye katmanları, kalıcı işaret/çizim/not/bakış kaydı, önce/sonra karşılaştırması, erişim denetimli arşiv ve `canli-tur-v1` JSON içe/dışa aktarım.
 
-- **Framework:** Next.js App Router, React 19, TypeScript 5
+## 2. Teknoloji Yığını ve Temel Bağımlılıklar
+
+- **Framework:** Next.js 15 (App Router), React 19, TypeScript 5, Tailwind CSS 4
 - **3B Motoru:** Three.js `0.172.0`
-- **Doğrulama & Güvenlik:** Zod `^4.4.3`, bcryptjs `^3.0.3`, AES-256-GCM şifreleme
-- **Veritabanı:** Üretimde PostgreSQL / Neon (`@neondatabase/serverless`); bağımsız AI Studio geliştirme ortamında aynı `010`/`012`/`013` SQL şemalarını çalıştıran izole `@electric-sql/pglite` uyumluluk katmanı.
+- **Doğrulama ve Güvenlik:** `zod@^4.4.3`, `bcryptjs@^3.0.3`, AES-256-GCM (`node:crypto`), Web Crypto SHA-256
+- **Arayüz Bileşenleri:** `lucide-react`, `radix-ui` (hesap diyaloğu)
+- **Veritabanı:** Üretimde PostgreSQL / Neon (`@neondatabase/serverless`); AI Studio'da `DATABASE_URL` yokken aynı SQL geçişlerini çalıştıran izole `@electric-sql/pglite`
 
-## Önemli Dizinler ve Dosyalar
+## 3. Dosya ve Klasör Yapısı
 
-| Yol | Görev |
+| Yol | Görevi |
 |---|---|
-| `src/app/sanal-tur/` | Ana 3B gezinti (`tour.ts`, `interior.tsx`, `surface.ts`, `shadows.ts`), düzenleyici (`editor.ts`, `editor-bar.tsx`, `library.tsx`, `layout-data.ts`, `storage.ts`) ve meta veriler (`pieces.json`, `mounts.json`, `joints.json`, `floor.json`, `mirrors.json`, `contact.json`) |
-| `src/app/sanal-tur/canli/` | Canlı Tur stüdyosu (`studio.tsx`, `call.tsx`), yüzey seçimi (`hit-test.ts`), 3B işaret katmanı (`annotation-layer.ts`), lazer (`laser.ts`) ve SHA-256 varlık okuyucu (`assets.ts`) |
-| `src/app/sanal-tur/katil/` | Davet bağlantısı karşılama ekranı |
-| `src/lib/canli-tur/` | Belge şeması (`document.ts`), doğrulama (`validate.ts`), WebRTC taşıma (`transport.ts`), ses (`audio.ts`), sahne manifesti (`selvi-8ee10db5.json`) ve sunucu servisi (`server/service.ts`) |
+| `src/app/page.tsx` | Bağımsız AI Studio kök rotası — doğrudan `src/app/sanal-tur/page.tsx` bileşenini açar |
+| `src/app/sanal-tur/` | Ana 3B gezinti (`tour.ts`, `interior.tsx`, `surface.ts`, `shadows.ts`, `contact.ts`), eşya düzenleyici (`editor.ts`, `editor-bar.tsx`, `library.tsx`, `layout-data.ts`, `storage.ts`, `instances.ts`) ve sahne meta verileri (`pieces/mounts/joints/floor/mirrors/contact.json`) |
+| `src/app/sanal-tur/canli/` | Canlı Tur stüdyosu (`studio.tsx`, `call.tsx`), yüzey seçimi (`hit-test.ts`), 3B işaret katmanı (`annotation-layer.ts`), lazer (`laser.ts`) ve SHA-256 doğrulamalı varlık okuyucu (`assets.ts`) |
+| `src/app/sanal-tur/katil/` | Davet bağlantısı karşılama ve hesaba bağlama ekranı (`page.tsx`) |
+| `src/lib/canli-tur/` | `canli-tur-v1` Zod şeması (`document.ts`), mekânsal/ilişkisel doğrulama (`validate.ts`), WebRTC taşıma (`transport.ts`), ses (`audio.ts`), sahne manifesti (`selvi-8ee10db5.json`), oda ızgarası (`grid.json`), farklar/çizim/eşya bağları (`differences.ts`, `stroke.ts`, `furniture.ts`) ve sunucu servisi (`server/service.ts`) |
 | `src/app/api/sanal-tur/` | Kişisel yerleşim (`route.ts`) ve Canlı Tur (`canli/[[...path]]/route.ts`) API uçları |
-| `src/components/belge-hesap/` & `src/lib/belge-hesap/` | Hesap sağlayıcı, giriş/kayıt/profil diyaloğu ve sunucu oturum/şifreleme servisleri |
-| `src/app/api/belgeler/hesap/[action]/route.ts` | Hesap oturumu, kayıt, giriş, çıkış ve profil API ucu |
-| `src/lib/aistudio-compat/` | Yalnızca AI Studio bağımsız ortamına özgü PGlite ve proxy/iframe uyumluluk katmanı |
-| `public/selvi/` | Normal tur 3B paketleri (`kat-*.bin`, `map.bin`), dokular (`.webp`), kat planı, oda listesi, 28 galeri görseli ve lisans dosyaları (`MODELS.txt`, `LICENSE-2.0.txt`) |
-| `public/selvi-8ee10db5/` | Canlı Tur için SHA-256 bütünlük denetimli sürümlü sahne paketi (53 dosya) |
+| `src/components/belge-hesap/`, `src/lib/belge-hesap/`, `src/app/api/belgeler/hesap/[action]/route.ts` | Ortak hesap sağlayıcı, giriş/kayıt/profil diyaloğu, oturum/şifreleme/oran sınırlama servisleri |
+| `src/lib/aistudio-compat/`, `src/app/selvi*/[...file]/route.ts` | Yalnızca AI Studio ortamına özgü PGlite, SHA-256 doğrulamalı tek-kopya varlık sunucusu ve ters proxy/iframe çerez katmanı |
+| `public/selvi/`, `public/selvi-8ee10db5/` | Doğrudan statik import edilen `rooms.json` ve lisans/kaynak belgeleri (`MODELS.txt`, `LICENSE-2.0.txt`); 52 ikili sahne varlığı AI Studio'da doğrulamalı önbellekten sunulur |
 | `db/migrations/` | `010_belge_hesap.sql`, `012_selvi_layout.sql`, `013_canli_tur.sql` |
-| `scripts/` & `tests/canli-tur/` | Sahne bütünlüğü, editör kuralları, belge/ses/WebRTC/veritabanı testleri |
+| `scripts/`, `tests/canli-tur/` | Sahne bütünlüğü, editör kuralları, önbellek ısıtma (`warm-selvi-cache.mjs`) ve Canlı Tur test takımı |
 
-## Doğrulama Komutları
+## 4. 3B Sahne ve Varlık Mimarisi
 
-```bash
-node --test scripts/check-selvi-tour.mjs
-npx tsx --test scripts/check-selvi-editor.ts
-npx tsx --test tests/canli-tur/*.test.ts
-npm run build
-```
+- **Geometri paketleri:** `kat-0.bin` (ortak hol) ve `kat-10.bin`–`kat-15.bin` (6 daire). Gzip açılınca 16 baytlık başlık + iki geçişli köşe (24 bayt) ve indeks (4 bayt) dizileri içerir.
+- **Mekânsal haritalar:** `rooms.json` (77 başlangıç noktası, açı, alan), `map.bin` (1.190 × 590 hücreli 4 cm yürüme ızgarası), `grid.json` (Canlı Tur belge doğrulama ızgarası), `floor.json` (editör birim sınırları), `plan.png` (kat planı).
+- **Dokular ve galeri:** `radiance.webp` (ışık atlası), `panels.webp` (cihaz panelleri), `oakN/walnutN/wallN/linenN/stoneN.webp` (yüzey normal dokuları), `hillside.webp` (dış panorama), `library.webp` (kütüphane küçük resimleri) ve 28 render galerisi görüntüsü (`Salon.webp`, vb.).
+- **Bütünlük ve sürümlendirme:** Normal tur `/selvi/*`, Canlı Tur `/selvi-8ee10db5/*` yolunu kullanır. `selvi-8ee10db5.json` 53 sahne varlığı + 16 çekirdek kaynak/JSON dosyası için toplam **69 SHA-256** özeti tutar. `canli/assets.ts` istemcide Web Crypto ile her varlığı doğrular.
+- **Lisans kayıtları:** `public/selvi/MODELS.txt` ve `LICENSE-2.0.txt` (MimarKatalog, Poly Haven CC0, NVIDIA USDCraft Apache-2.0).
+
+## 5. Veri Akışı, Hesaplar ve Kalıcılık
+
+1. **Hesap ve oturum (`010_belge_hesap.sql`):** `POST /api/belgeler/hesap/{kayit|giris|cikis}`, `GET /oturum`, `GET/PUT /profil`. Parolalar `bcryptjs`, profil/yerleşim/görüşme yükleri AES-256-GCM ile şifrelenir; oturum çerezi `HttpOnly` ve aynı-kaynak (`validateSameOrigin`) korumalıdır.
+2. **Kişisel eşya düzeni (`012_selvi_layout.sql`):** `storage.ts`, yerel taslağı (`selvi.v1.<owner>`) `GET/PUT /api/sanal-tur` ile sunucu sürümüyle eşler; çakışmada `409` döner. Dışa aktarılan `selvi-layout-v1` dosyası görüşme belgesinden ayrıdır.
+3. **Canlı Tur ve arşiv (`013_canli_tur.sql`):**
+   - `POST /api/sanal-tur/canli` yeni canlı oturum (`id`, `host` anahtarı) başlatır.
+   - `invites` tek kullanıcılı 7 günlük davet üretir; `/sanal-tur/katil#davet=...` fragment'ı temizleyip `POST /join` ile hesaba bağlar.
+   - `changes` ve `finish` komutları `operationId`, `baseRevision`, `epoch` ve yönetici anahtarıyla tekil revizyon üretir; kapalı belge SQL tetikleyicisiyle değişmez kılınır (`private`, `places`, `free` inceleme politikaları).
+   - `POST /import` bitmiş `canli-tur-v1` JSON belgesini (en fazla 2 MiB) bağımsız kapalı arşiv olarak hesaba alır.
+4. **WebRTC ses ve gerçek zamanlı taşıma:** `POST /access` uç kimliği, bilet ve ICE (STUN + isteğe bağlı `TURN_*`) verir; `POST /signal` şifreli SDP, akran listesi, revizyon, susturma ve P2P kurulamadığında küçük veri yedeğini taşır. Kamera kareleri veritabanına yazılmaz; ses/video kaydedilmez.
+
+## 6. Çalıştırma ve Doğrulama
+
+- AI Studio geliştirme sunucusu port `3000` üzerinde `next dev` ile otomatik yönetilir.
+- Ortam değişkenleri şablonu `.env.example` içindedir (`DATABASE_URL` boş bırakılırsa AI Studio'da izole bellek içi PGlite otomatik devreye girer).
+- Gerçek test komutları ve etki bazlı doğrulama matrisi için [docs/brain/VERIFICATION.md](./docs/brain/VERIFICATION.md) dosyasına bak.

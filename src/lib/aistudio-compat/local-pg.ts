@@ -8,10 +8,11 @@ const LOCAL_DB_URL = "postgresql://user:local@ep-test.invalid/local";
 const LOCAL_FETCH_HOSTS = new Set(["api.invalid", "ep-test.invalid"]);
 
 type LocalPgState = {
-  ready: Promise<PGlite>;
+  ready: Promise<PGlite> | null;
   profileKey: string;
   rateSalt: string;
   fetchInstalled: boolean;
+  localFetch?: typeof fetch;
 };
 
 declare global {
@@ -50,6 +51,13 @@ async function bootPGlite(): Promise<PGlite> {
   return db;
 }
 
+function getReadyDb(state: LocalPgState): Promise<PGlite> {
+  if (!state.ready) {
+    state.ready = bootPGlite();
+  }
+  return state.ready;
+}
+
 function formatPgValue(value: unknown): string | null {
   if (value === null || value === undefined) return null;
   if (value instanceof Date) return value.toISOString();
@@ -59,7 +67,10 @@ function formatPgValue(value: unknown): string | null {
 }
 
 function installNeonLocalFetch(state: LocalPgState): void {
-  if (state.fetchInstalled) return;
+  if (state.localFetch) {
+    neonConfig.fetchFunction = state.localFetch;
+    return;
+  }
   const nativeFetch = globalThis.fetch.bind(globalThis);
 
   const localFetch: typeof fetch = async (input, init) => {
@@ -93,7 +104,7 @@ function installNeonLocalFetch(state: LocalPgState): void {
     };
 
     try {
-      const db = await state.ready;
+      const db = await getReadyDb(state);
       const { fields, rows, affectedRows } = await db.query(query, params, {
         rowMode: "array",
       });
@@ -114,8 +125,10 @@ function installNeonLocalFetch(state: LocalPgState): void {
     }
   };
 
-  neonConfig.fetchFunction = localFetch;
+  state.localFetch = localFetch;
   state.fetchInstalled = true;
+  neonConfig.fetchFunction = localFetch;
+  globalThis.fetch = localFetch;
 }
 
 export function isLocalPgFallbackActive(
@@ -135,12 +148,13 @@ export function isLocalPgFallbackActive(
 export function ensureLocalPgRuntime(
   env: NodeJS.ProcessEnv = process.env,
 ): boolean {
+  if (env.NEXT_PHASE === "phase-production-build") return false;
   if (hasExternalDatabaseEnv(env)) return false;
 
   let state = globalThis.__aistudioLocalPg;
   if (!state) {
     state = {
-      ready: bootPGlite(),
+      ready: null,
       profileKey: randomBytes(32).toString("base64"),
       rateSalt: randomBytes(32).toString("hex"),
       fetchInstalled: false,
