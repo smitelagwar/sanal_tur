@@ -1,0 +1,573 @@
+Sanal Tur | İkinci Beyin kaynak notları · 18 Aralık 2026
+Bu dosya yalnızca geçmiş bağlamdır. Kaynak kodu GitHub'dan al. Notlardaki yerel yollar ve yayın işlemleri yeni görev değildir. Güncel talebi ve doğruladığın kaynak kodu esas al.
+
+## Sanal Tur - Ana Rehber.md
+
+# Sanal Tur · Ana rehber
+
+Mustafa Selvi projesinin ikinci normal katını tarayıcıdan gezebilir, kendi eşya düzenini hazırlayabilir ve bir ustaya aynı sahnede ne yapılacağını gösterebilirsin. 18 Aralık 2026'da yayımlanan sürüm **0cd9efde**. Bu kayıt o günün doğrulanmış durumunu anlatır.
+
+[Normal turu aç](https://muhendislik-site.vercel.app/sanal-tur) · [Canlı Tur’u aç](https://muhendislik-site.vercel.app/sanal-tur/canli) · [[Sanal Tur - Kullanım Rehberi]] · [[Sanal Tur - Teknik Rehber]]
+
+## Nereden başlamalı?
+
+| İhtiyaç | İzlenecek yol | Elde kalan |
+|---|---|---|
+| Daireyi görmek | Normal turda D10–D15 arasından bir daire, sonra oda seç. 77 başlangıç konumu var. | Hesapsız gezinti. Mimarinin tamamı bu katla sınırlı. |
+| Mobilyayı yerleştirmek | Belgeler hesabınla normal turdaki düzenleyiciyi aç. Eşya taşı, çevir, gruplandır veya kütüphaneden ekle. | Hesapta sürümlenen kişisel düzen ve paylaşılabilir **selvi-layout-v1** dosyası. |
+| Ustaya yer göstermek | Canlı Tur’da başlık, daire ve iş katmanlarını seç. Gerekiyorsa kendi düzenini başlangıç olarak al. Katılımcıya kendi davetini gönder. | Ortak kamera, isteğe bağlı ses ve geçici lazer. Kalıcı gereksinimleri ayrıca işaretle veya not al. |
+| Görüşmeyi belgelemek | Önce ve sonrayı karşılaştır. Görüşmeyi bitirirken özel, yalnız işaretli yerler veya serbest inceleme seç. | Sahibi tarafından indirilebilen **canli-tur-v1** belgesi ve erişim denetimli arşiv. |
+| Arşivi başka hesapta kullanmak | Görüşme JSON'unu seç, önizle, kendi hesabına kopyala. Yeni görüşmeyi kopya üzerinden başlat. | Ayrı bir kayıt. Önceki görüşme, davetler ve yetkiler yeni hesaba devredilmez. |
+
+**Örnek iş akışı.** Mühendis D10 salonunda priz yerini elektrik katmanında işaretler. Usta lazeriyle farklı bir yer sorar. Anlaşılan konuma kalıcı işareti mühendis koyar ve açıklamasını yazar. Mobilya yerleşimi için dekorasyon katmanına, tamamlanması gereken iş için şantiye katmanına geçer. “Burayı kaydet” kamera konumunu saklar. Lazer kendiliğinden talimata dönüşmez. Görüşme kaydı ses veya video kaydı içermez. Modelden çıkan ölçü sahada ve onaylı projede kontrol edilir.
+
+## Hangi karar neden alındı?
+
+- Gezinti, mobilyanın arkasında sıkışmadan odayı incelemeye yönelik. Mobilyadan geçebilmek ve eşyanın yüzeye doğru yerleşmesi iki ayrı davranış. Fareyle bakış ve mobilde bağımsız yürüyüş/bakış bu nedenle ayrı geliştirildi.
+- Kişisel düzenleyici sayesinde kullanıcı değişikliği tek tek tarif etmek yerine yerleştirip JSON verebilir. Yalnızca yerleşim amaçlı dosyayı görüşme içe aktarma alanı reddeder.
+- Canlı görüşmede kamera mühendiste. Katılımcı konuşabilir, geçici lazerle soru sorabilir. Yönetici bağlantı durumunu görebilir, sesi susturabilir ve erişimi iptal edebilir. Bağlantı göstergesi talimatın anlaşıldığına dair insan onayı sağlamaz.
+- Elektrik, dekorasyon ve şantiye katmanları farklı ustaların işlerini ayırır. Kalıcı işaret, yüzeye bağlı çizim, not, ölçü ve önce/sonra karşılaştırması ertesi gün aynı yere dönmeyi kolaylaştırır. İşaret bir eşyayla ilişkilendirildiyse taşıma ve silme davranışı ayrıca test edildi.
+- Arşiv için sürüm ve bütünlük denetimi yapılıyor. 53 görsel ve sahne dosyası **public/selvi-8ee10db5** altında ayrıldı. Yeni model üretirken eski paketi koru. Yeni sürümle eski arşivi yan yana açma deneyi hâlâ açık.
+
+## Sürüm çizelgesi
+
+Kimlikler ana portal deposundaki değişikliklere gider. Tarihler yerel proje günlüğüyle birlikte okunmalı.
+
+| Tarih | Sürüm | Ne değişti? |
+|---|---|---|
+| 14 Aralık | [bea47bb9](https://github.com/smitelagwar/muhendislik-site/commit/bea47bb9) | Mustafa Selvi ikinci katı Three.js ile gezilebilir hale geldi. Daire ve oda başlangıçları tarayıcıya taşındı. |
+| 14 Aralık | [61f3bcef](https://github.com/smitelagwar/muhendislik-site/commit/61f3bcef) | Serbest fare bakışı, çift dokunma ve mobilyadan geçiş eklendi. |
+| 14 Aralık | [718ec465](https://github.com/smitelagwar/muhendislik-site/commit/718ec465) | Mimari pafta, DXF tefrişi ve katalog modelleriyle altı dairenin mutfak, hol, kiler ve ıslak hacimleri yenilendi. 77 konum açıldı. |
+| 14 Aralık | [9a799c67](https://github.com/smitelagwar/muhendislik-site/commit/9a799c67) | Mobilde sol yarıda yüzen yürüyüş kumandası ve sağda bakış ayrıldı. |
+| 14 Aralık | [3d73a308](https://github.com/smitelagwar/muhendislik-site/commit/3d73a308) | Altı çocuk odasında pencere önleri açıldı. Gardırop, çalışma alanı ve mutfaklar detaylandırıldı. 11 ek katalog modeli kullanıldı. |
+| 15 Aralık | [ca18f928](https://github.com/smitelagwar/muhendislik-site/commit/ca18f928) | Gün ışığı, yansıma, zemin ve duvar malzemeleri, yatak tekstili ve ankastre cihaz yüzeyleri yenilendi. |
+| 16 Aralık | [3ec9d1a9](https://github.com/smitelagwar/muhendislik-site/commit/3ec9d1a9) | Ortak Belgeler hesabı, yüzeye yerleşen 296 hareketli grup, sürümlü kayıt ve kişisel JSON eklendi. |
+| 16 Aralık | [e6e31801](https://github.com/smitelagwar/muhendislik-site/commit/e6e31801) | Birinci şahıs düzenleme ve odalar arasında taşıma geldi. Hareketli kapsam 936 gruba çıktı. Önceki kimlikler korundu. |
+| 17 Aralık | [f4b8c490](https://github.com/smitelagwar/muhendislik-site/commit/f4b8c490) | Halı ve eşya zemine oturtuldu. Tablolar, CAD birleşimleri ve eşya taşınınca eski yerinde kalan gölgeler düzeltildi. |
+| 17 Aralık | [8ee10db5](https://github.com/smitelagwar/muhendislik-site/commit/8ee10db5) | Görsel kütüphane, bağlı gruplar, 90° dönüş, duvar parçasını yere alma ve kombi/buzdolabı yer değiştirme eklendi. Bu sürüm görüşmelerin sahne temelidir. |
+| 18 Aralık | [0cd9efde](https://github.com/smitelagwar/muhendislik-site/commit/0cd9efde) | Hesaplı, çok katılımcılı ortak kamera, WebRTC ses, geçici lazer, kalıcı talimatlar, üç katman, inceleme izinleri ve görüşme arşivi üretime çıktı. |
+
+## Ne kadarını doğruladık?
+
+**Yayın.** [GitHub değişikliği](https://github.com/smitelagwar/muhendislik-site/commit/0cd9efde5602df050f6fb768139d3ebbb3de0489) ile uzak main eşleşti. Önceki main 74f42fe8 ana sayfa değişikliğiydi. Vercel Production muhendislik-site-l1dvszj78 Ready. Neon üzerinde 013 şema kontrolü 18 Aralık 00.09.40 TSİ'de geçti. İki ayrı hesapla üretim testi 00.13 civarında tamamlandı.
+
+| Kanıt | Gözlenen sonuç | Sınır |
+|---|---|---|
+| Normal tur ve düzenleyici | 6/6 tur, 13/13 düzenleyici, 30/30 portal araç kontrolü | Eski davranışları koruma denetimi |
+| Canlı Tur | 18/18 birim ve geçici DB testi. Üç ayrı Chromium bağlamında kamera, dosya ve lazer 1/1 | Otomatik taşıma testi fiziksel cihaz deneyi sayılmaz. |
+| Yerel üretim derlemesi | Next TypeScript, 692/692 sayfa. İki Chrome ve PGlite ile 16,85 saniyede 1/1 | İlk deneme disk dolduğu için durdu. Tekrarda yerel Webpack disk önbelleği kapatıldı. Vercel normal ayarla geçti. Genel TypeScript taramasında tur dışı 568 hata sürüyor. |
+| Üretim sitesi | İki bağımsız Chrome süreci, iki hesap ve gerçek Neon. Davetsiz erişim reddi, davet, alınan ses enerjisi, mikrofonun durması, çevrimdışı kalma, yeni bağlantı, kapatma, inceleme, JSON indirip başka hesaba alma ve yetki iptali 37,72 saniyede geçti. İki deneme hesabı silindi. | Aynı bilgisayarda sentetik ses. Bazı işlemler HTTP üzerinden yapıldı. Oda kapanınca iki sinyal isteğinin 404 alması bekleniyordu. |
+| Dayanıklılık | TOUR_SOAK yerel PGlite ve üç Chrome bağlamı ile 1.200.212 ms sürdü. Her bir izleyici 17.848 küçük paket aldı. Dakikalık örneklerin her birinde üç uç da Canlı durumundaydı. | Son üyelik düzeltmesinden önceki koşu. Düzeltmeden sonra kısa testler geçti. Üretimde kesintisiz 20 dakika ses, sahne çizimi veya tam paket teslimi kanıtlanmadı. |
+| Görünüm | Chromium 390 ve 1100 piksel genişlikte arşiv görünümü kontrol edildi. | Gerçek Android ve iOS denemesi açık. |
+
+## Açık işler ve yanlış anlaşılmaması gereken noktalar
+
+1. TURN tanımlı değildi. Farklı internet sağlayıcıları, kısıtlı ağlar, fiziksel telefonlar, arka plana geçiş ve gerçek mikrofonla görüşme ayrıca denenmeli. Sunucu üzerinden veri aktarılabilmesi ses kanalını garanti etmez.
+2. Son üyelik düzeltmesiyle üç gerçek cihazda uzun oturum, yöneticinin ayrılıp dönüşü, yeniden bağlanma, gecikme dağılımı, bellek, trafik, pil ve mikrofon kapanışı ölçülmeli. Vercel ve Neon kota maliyeti hesaplanmadı. 100–200 ms bir hedef olarak konuşuldu.
+3. Duvar çizimi ile diğer yüzeyleri ayır. Tüm yüzeylere çizim, lazeri tek işlemle kalıcı talimata dönüştürme ve insan tarafından “Anladım” teyidini kullanıma sunulmuş özellikler arasında sayma.
+4. Yeni sahne sürümü geldiğinde önceki arşivlerin korunması, eksik dosyada uyarı ve JSON kurtarma, bütün izin seçeneklerinde ertesi gün inceleme ve K01–K14 kapsamının tamamı bağımsız olarak yeniden denenmeli.
+
+## Kaynaklar ve devam yolu
+
+- **Kullanım ve bakım** · [[Sanal Tur - Kullanım Rehberi]] · [[Sanal Tur - Teknik Rehber]] · [[Canlı Tur - Kararlar ve Fikirler]]
+- **Proje dayanakları** · [[Mustafa Selvi Projesi Master Bilgi Bankası]] · [[Türkiye Mimari İç Mekan Standardı]] · [[Mühendis Mimar Portalı]] · [[Projeler ve Repolar]]
+- **Önceki görselleştirme çalışması** · [[Daire 10 Tam Tur Video Denetimi ve 2026 Video AI Secenekleri]] · [[Blender 5.3 x Google Colab GPU x Mimari Animasyon Stüdyosu]]. Blender video çalışmaları ile tarayıcıdan gezilen ikinci katın sürümlerini ayrı izle.
+- **Günlük** · [[2026-12-14]] · [[Günlük/2026-12-15|2026-12-15]] · [[2026-12-16]] · [[2026-12-17]] · [[2026-12-18]]
+
+
+
+17 Aralık'taki “yalnızca fikir”, “henüz yayımlanmadı” ve “ses kararlaştırılmadı” ifadeleri o günkü aşamaları anlatır. Yeni bir geliştirmeye başlarken güncel Git sürümünü ve DURUM kaydını tekrar karşılaştır.
+
+
+## Sanal Tur - Kullanım Rehberi.md
+
+# Sanal Tur · Kullanım Rehberi
+
+[[Sanal Tur - Ana Rehber]] · [[Sanal Tur - Teknik Rehber]]
+
+Mustafa Selvi, ikinci kat · 18 Aralık 2026 · Yayımlanan sürüm `0cd9efde`
+
+## Hangi ekrandan başlamalıyım?
+
+| Amacım | İzleyeceğim yol | Sonuç |
+|---|---|---|
+| Daireleri gezmek | Ana sayfa → **Sanal Tur** (`/sanal-tur`) | Giriş yapmadan 3B gezi, kat planı ve galeri |
+| Kendi ev düzenimi değiştirmek | Sanal Tur → **Düzenle** → hesap | Değişiklikler kendi hesabıma kaydolur |
+| Ustaya yer göstermek | Sanal Tur üst çubuğu → **Canlı Tur** → **Başlat** | Ayrı sekmede, seçtiğim kapsamla yeni görüşme |
+| Davetle bağlanmak | Bana gönderilen bağlantıyı açarım | Hesabımla canlı görüşmeye veya izin verilen incelemeye girerim |
+| Dünkü görüşmeyi bulmak | **Canlı Tur → Görüşmelerim** | Tarih, başlık, rol ve açık/arşiv bilgisiyle seçim |
+| İndirilen görüşmeyi açmak | **Canlı Tur → JSON içe aktar → Dosyadan gez** | Hesap kaydını değiştirmeden salt okunur gezi |
+
+> [!important] Üç ayrı düzeni ayır
+> Normal turdaki **kişisel düzen**, **canlı görüşme** ve **bitmiş görüşme** ayrı tutulur. Kişisel düzenini paylaşmak istiyorsan önce **Kaydedildi** yazısını bekle. Canlı Tur'da **Son kayıtlı kişisel düzeni önizle** seçeneğini kullan. Sonradan kendi dairelerini değiştirmen, dünkü arşivin içeriğini değiştirmez.
+
+## 1. Katı tanı
+
+Model ikinci katla sınırlı. D10–D15 arasında altı daire, ayrıca ortak kat holü var. Gezi listesindeki **77 nokta**, 76 daire içi konum ve bir ortak hol konumundan oluşur. Daire numarasını kontrol et. Örneğin D10 Mutfak ve D15 Mutfak farklı yerlerdir.
+
+- **D10, D11, D13, D14** için her dairede 13 nokta bulunur. Antre, balkon, banyo, ebeveyn duşu, giyinme odası, kiler, lavabo, mutfak, oturma odası, salon, WC, yatak odası ve çocuk odası.
+- **D12 ve D15** için her dairede 12 nokta bulunur. Bu tipte gece holü vardır. Giyinme odası ve lavabo ayrı gezi noktası olarak listelenmez.
+- **Ortak alan** seçeneği kat holüne götürür. Canlı Tur'da bu seçim **Hol** olarak görünür. Daire girişleri yaklaştığında açılır. İç kapılar açık kabul edilir.
+
+**Kat planı** için küçük haritaya, alt çubuktaki oda adına veya plan simgesine bas. Klavyede **M** de planı açar. Plandaki odaya dokun ya da daireyi seçip oda listesini kullan. Küçük bir hacme dokunmak zor geliyorsa liste daha kolaydır. m² değerleri modelin zemin yüzeylerinden gelir. Alt çubuktaki sol ve sağ oklar sıradaki gezi noktasına geçer. Liste daire sınırını aşabilir. **Bakışı sıfırla** geçerli odanın başlangıç noktasına ve yönüne döner.
+
+### Fare, klavye ve telefon
+
+| Kontrol | Ne yapar? |
+|---|---|
+| Sahneye tıkla, fareyi oynat | Tarayıcı izin verirse fare sahneye kilitlenir. Bu serbest bakış biçimine FPS denir. Boş alanda sürükleyerek de bakabilirsin. |
+| Esc | İmleci geri alır. Düzenleme sırasında seçimi de temizleyebilir. |
+| W / S, A / D | İleri / geri, sola / sağa yürü. |
+| ↑ / ↓, ← / → | İleri / geri yürü veya sola / sağa dön. |
+| Shift ile yürü | Daha hızlı ilerle. |
+| Shift + zemine tıkla | Serbest imleçle baktığın yönde kısa mesafe ilerle. Yeni yürüyüş komutu hedefe ilerlemeyi keser. |
+| Fare tekerleği | İleri / geri adım at. Eşya taşırken desteklenen parçalarda tutma mesafesini değiştirir. |
+| Telefonda sol yarıda sürükle | Normal turda dokunduğun noktada hareket kumandası oluşur. İleri, geri veya yana sürükle. Bırakınca durur. |
+| Telefonda sağ yarıda sürükle | Bakışını değiştir. İki parmakla yürüyüp aynı anda bakabilirsin. |
+| Soru işareti, tam ekran, geri oku | Kontrolleri aç, tarayıcının desteklediği tam ekrana geç veya ana sayfaya dön. |
+
+Yürürken mobilyaların içinden geçebilirsin. Düzenleyicinin yerleştirme kontrolleri ayrı çalışır. Geçebildiğin her boşluğa dolap sığmayabilir.
+
+### Işık ve render galerisi
+
+**Ay** akşam aydınlatmasını, **güneş** gündüzü açar. Aynı odada iki ışığı karşılaştır. Pencere dışındaki manzara temsilidir. Ayna yansımaları, malzemeler ve gölgeler sahne görünümünün parçalarıdır. Bunlar için ayrı bir kullanıcı ayarı yoktur.
+
+**Render galerisi** 28 hazır görüntü sunar. Ekrandaki oklarla veya klavyenin sağ ve sol oklarıyla ilerle. **Kapat** ile tura dön. Salon, mutfak, ankastre, kiler, yatak ve çocuk odaları, antre, balkon, ıslak hacimler, asansör, çelik kapı, yangın dolabı, tavan, avize ve akşam örnekleri bulunur. Kendi eşya değişikliklerini 3B sahnede kontrol et. Galeri kişisel düzenine göre yeniden üretilmez. WebGL 2 açılamadığında galeriyi yine deneyebilirsin.
+
+## 2. Kendi düzenini oluştur
+
+**Düzenle** düğmesi mevcut site hesabını kullanır. Giriş veya kayıt işleminden sonra kayıtlı düzen yüklenir. **Hesabım** ile hangi hesapta olduğunu kontrol et. Düzenlemeyi bitiren onay işareti seni geziye döndürür. Hesaba kayıt otomatik çalışır.
+
+### Bir eşyayı bul ve taşı
+
+1. İlgili daireye git. Eşyaya tıkla veya **Eşya seç · Daire …** listesinden seç. Benzer eşyaları ayırmak için oda, cm cinsinden yükseklik ve kimlik sonuna bak.
+2. Yakındaki eşyayı sürükleyip bırak. Daha uzağa götürmek için **Taşı** kullan. FPS'te merkezle hedefleyip tıkla veya **E**'ye bas.
+3. Yürüyerek ya da **M → aynı dairede başka oda** seçerek ilerle. Başka daireye geçersen taşıma iptal edilir. Başka bir dairede aynı model gerekiyorsa hedef dairenin kütüphanesinden ekle.
+4. Önizlemedeki açıyı ve uyarıyı kontrol et. **Buraya bırak** ya da FPS'te tıklama / **E** ile onayla. Uygun olmayan hedefte gerekçe görünür. Sağ tıkla FPS taşımasını iptal edebilirsin.
+5. **Kaydedildi** yazısını gör. Yanlış yerleştirdiysen **Geri al** kullan. Özgün bir eşyayı başlangıç konumuna döndürmek için **İlk konuma getir** düğmesi vardır. Yeni kopyada bu düğme kullanılamaz.
+
+### Yüzeye göre yerleştirme
+
+| Parça | Uygulama |
+|---|---|
+| Zemin eşyası ve halı | Boş zemine bak, gerekirse 90° döndür. Çakışmada alanı boşalt veya başka bir konum dene. |
+| Duvar parçası | Düz duvara yaklaş, duvar boyunca sürükle. Duvara bağlı parçalar duvar yönüne hizalanır. |
+| Masa veya tezgâh aksesuarı | Uygun tabla yüzeyini hedefle. Tablayı taşırken ona bağlı aksesuarlar da hareket edebilir. Aksesuarların da sığması gerekir. |
+| Tavan parçası | Tavan hizasını kullanır. Zemin seçeneği bekleme. |
+| Geçici olarak yere alınabilen parça | **Zemine al** ile geçici yer aç. **Otomatik hizala** ile normal yüzey davranışına dön. Bu seçenek aksesuarlar ve tablo dışındaki uygun duvar parçalarında çıkar. |
+
+**Mutfak örneği.** Kombi dolabını seçip **Sadece kombi** ile alt parçaya geçebilirsin. Uygun alt parçada üst grubun adı görünür. **Kombi karşıya · Buzdolabı nişe (58 cm)** komutu desteklenen mutfak parçalarında hazır yerleşimi dener. Hedef doluysa önce alanı boşalt. 58 cm bu düzenin özel ölçüsüdür. Genel ölçü değiştirme aracı yoktur.
+
+### Kütüphane ve kısayollar
+
+**Kütüphane** yeni bir model örneği ekler. Dairedeki eşya listesi ise sahnede zaten bulunanı seçer. Ortak hol yerine bir daireye gir. **Tümü, Zemin, Duvar, Aksesuar, Tavan, Silinenler** filtreleri var. Aramada “koltuk” kanepeyi, “musluk” bataryayı, “lamba” aydınlatma parçalarını bulabilir. Aynı tip ve boyuttaki benzer modeller tek kartta toplanır. Başka bir dairedeki model ilk eklemede yüklenebilir. Dışarıdan model yükleme alanı yoktur.
+
+**Silinenler** o dairede geri getirilebilen eşyaları gösterir. Yeni kopyayı silince listede kalacağına güvenme. Hemen vazgeçtiysen önce **Geri al** kullan.
+
+| Düzenleme kısayolu | İşlem |
+|---|---|
+| F / E | FPS'e gir / hedefteki parçayı al veya bırak |
+| Q / R | Sola / sağa 90° çevir |
+| I / C / Delete | Kütüphaneyi aç veya kapat / seçiliyi kopyala / sil |
+| T | Taşıma sırasında uygun parçayı zemin ve otomatik hizalama arasında değiştir |
+| G / K | Taşırken uygun grup veya alt parçayı seç / hazır mutfak yerleşimini dene |
+| X / sağ tık | Seçimi kaldır / FPS'te vazgeç |
+| Ctrl+Z / Ctrl+Y veya Ctrl+Shift+Z | Geri al / yinele. Normal editör son 40 işlemi bellekte tutar. |
+
+Telefonda düğmelerle aynı temel işlemleri yap. Önce listeden seçmek küçük parçaları tutmayı kolaylaştırır. **Kayıt dolu** uyarısında kullanılmayan kopyaları kaldır. **Model yüklenemedi** uyarısında bağlantıyı kontrol edip yeniden dene.
+
+### Otomatik kayıt ve eski JSON
+
+- **Açılıyor…** sırasında hesabın düzeni okunur. **Kaydediliyor…** sürerken sekmeyi kapatma.
+- **Kayıt bekliyor** durumunda ağ gelince yeniden denenir. Durum düğmesine basarak da deneyebilirsin. Tarayıcı izin verirse bekleyen kişisel taslak aynı cihazda yerel olarak saklanır.
+- **Kayıt uyuşmuyor** görürsen önce **JSON** ile yerel değişiklikleri indir. Hesaptaki son kaydı açma onayı yerel değişikliklerin yerine sunucudaki düzeni getirir. İki sekmenin düzeni otomatik birleştirilmez.
+- Kişisel **JSON indir**, `mustafa-selvi-…json` adlı `selvi-layout-v1` dosyası üretir. Taşınan, eklenen ve silinen parçalar, yüzey, boyut, önceki ve sonraki konum, metre cinsinden eksenler ve derece cinsinden dönüş farkı bulunur. Bu sürümde kişisel JSON'u geri yükleyen bir ekran yoktur. Canlı Tur bu dosyayı görüşme olarak kabul etmez.
+
+## 3. Canlı Tur başlat ve davet et
+
+### Görüşme sahibi için
+
+1. Normal turda **Canlı Tur** bağlantısını aç. Doğrudan yol `/sanal-tur/canli`. Mevcut hesapla giriş yap. Açık görüşmen varsa **Görüşmelerim** listesinden devam edebilirsin.
+2. Kolay tanınan bir başlık yaz. Örneğin **D10 · Mutfak prizleri ve dolap · 18 Aralık**. Varsayılan seçim D10 ve üç katmandır. Daire, Hol ve katman düğmelerine basarak kapsamı ayarla. En az bir alan ve bir katman gerekir.
+3. Özgün modelle başlayacaksan doğrudan ilerle. Hesabındaki değişiklikleri göstereceksen **Son kayıtlı kişisel düzeni önizle** kullan. **Paylaşılacak değişiklikler** listesinde parça kimlikleri ve konum değerleri görünür. **Varsayılan düzene dön** seçimi geri alır. Paylaşılmasını istemediğin daireleri çıkar.
+4. **Başlat** ile ayrı bir canlı görüşme oluştur. **Yönetici** yazan sekme görüşmeyi yönetir. Başka sekmede **Diğer sekme yönetiyor** görünürse yalnız yönetimi oraya taşımak istediğinde **Yönetimi devral** kullan. Önceki sekmenin yazma yetkisi sona erer.
+5. **Davet bağlantısını kopyala** düğmesine her katılımcı için ayrı bas. Kopyalanan bağlantıyı ilgili kişiye kendin gönder. Uygulama mesaj yollamaz. Bağlantıyı toplu gruba atma. İlk kullanan uygun hesap daveti üzerine alır. Kullanılmamış davet en fazla yedi gün boyunca ve görüşme açıkken kullanılabilir.
+6. **Bağlantılar** bölümünde kimlerin bağlandığına bak. **Bağlı** ağ bağlantısını, **Sahne hazır** izleyicinin güncel görüşme sürümünü görüntülediğine dair bildirimi gösterir. Önemli bir noktayı tarif etmeden önce oda yüklenmesini bekle. **Katılımcılar ve erişim → Listeyi yenile** ile üyeleri denetle.
+
+### Usta için
+
+1. Tam davet bağlantısını aç. Gerekirse **Hesap** üzerinden oturum aç veya kayıt ol. Sonraki girişlerde aynı hesabı kullan. Adres çubuğundan davet bölümü temizlenir. Yeniden kullanmak için sana gelen özgün bağlantıyı sakla.
+2. **Canlı izleme** ekranında mühendisin yürüdüğü odayı ve baktığı yönü takip et. Aktif katmanı ve kamerayı mühendis yönetir. Ekran oranları farklıysa görüntünün kenarlarında boşluk olabilir.
+3. Konuştuğun noktayı göstermek için sahneye dokun veya tıkla. Adınla görünen **lazer** yaklaşık iki saniye sonra söner. Lazer arşivde tutulmaz. Mühendisten o noktaya kalıcı işaret koymasını iste.
+4. Canlı görüşmede eşyayı taşıma, işaret ekleme veya bağımsız yürüme yetkin yoktur. Sonradan kendi başına gezmek istiyorsan mühendisin görüşmeyi **Serbest inceleme** ile kapatması gerekir.
+
+### Ses ve bağlantı
+
+| Düğme | İşlev |
+|---|---|
+| **Sesi aç** | Karşı tarafı dinlemeyi başlatır. Sadece dinlemek istiyorsan burada dur. |
+| **Mikrofonu aç** | Tarayıcının izin istemesini sağlar. Karşılıklı konuşacak iki kişi de dinleme ve mikrofonu ayrı ayrı açmalı. |
+| **Mikrofonu kapat** | Kendi sesini göndermeyi durdurur. |
+| **Sesli görüşmeden çık** | Dinlemeyi ve mikrofonu kapatır. Görsel tur sürer. |
+| **Bağlantılar → Sustur / Susturmayı kaldır** | Mühendis bir katılımcının mikrofonunu susturabilir. Kısıtlamayı kaldırmak kişinin mikrofonunu uzaktan açmaz. |
+| **Yeniden bağlan** | Bağlantıyı yeniden kurar. Sonrasında ses ve mikrofon durumunu kontrol et. |
+
+**Mühendis bekleniyor** görürsen yöneticinin dönmesini bekle. **Sunucu üzerinden · ses bağlantısı bekleniyor** durumunda sahne verisi ulaşabilirken ses bağlantısı kurulamamış olabilir. Mikrofon iznini reddettiysen turu sessiz sürdürebilirsin. Tarayıcının site izinlerinden doğru mikrofonu seç, sesi tekrar aç ve gerekirse yeniden bağlan. Telefon görüşmesiyle devam edeceksen yankıyı önlemek için site içi sesten çık.
+
+Canlı ekran mühendisin sanal kamera konumunu paylaşır. Bilgisayar ekranı veya kişinin kamerası yayımlanmaz. Görüşme arşivinde ses, video, konuşma dökümü veya zaman çizelgesi bulunmaz.
+
+## 4. Görüşmede yer göster, çiz ve not bırak
+
+**Gezinme.** Mühendis odalar listesini, **Kat planı**, **FPS** ve **Geniş açı** düğmelerini kullanabilir. Telefonda canlı sahnenin sol altındaki ok kumandasını sürükleyerek yürü, sahnede sürükleyerek bak. **Gece / gündüz** görüşmedeki ışığı değiştirir. İşaretleme açıkken sahneye dokunmak işaret bırakır. Yeniden rahat gezmek için işaretlemeyi kapat.
+
+### Katmanlar ve araçlar
+
+| Katman | İşaret seçenekleri | Örnek kullanım |
+|---|---|---|
+| **Elektrik** | Tekli priz, İkili priz, Üçlü priz, Anahtar, Vavien, TV, İnternet, Aydınlatma, Pano, Klima | D10 mutfakta üç ayrı priz yeri için üç kez işaret koy. **Üçlü priz** tek noktadaki priz tipidir. |
+| **Dekorasyon** | Dolap, Tezgâh, Seramik, Boya, Tavan | Dolabın dayanacağı duvarı veya seramik bitiş çizgisini tarif et. |
+| **Şantiye** | Eksik, Hatalı, Söküm, Tamir, Kontrol | Hatalı yüzeyi işaretle, düzeltme talimatı yaz ve durumunu ilerlet. |
+
+1. Katmanı seç. **Talimat veya not** alanına açıklama yaz. Örneğin “Kahve makinesinin arkasında kalmasın.”
+2. **İşaret türü** listesinden aracı seç, **Duvar işaretle** düğmesini etkinleştir. Görünür duvara tıkla. FPS'te merkezdeki artıyı, telefonda dokunduğun noktayı kullan.
+3. Oluşan kodu ve metni listede kontrol et. Elektrik **P-01**, dekorasyon **D-01**, şantiye **S-01** gibi kodlarla ilerler. İşaretle birlikte bakış konumu da kaydedilir. Görünür işaretler odaya ve katmana göre süzülür.
+4. Başka hedefe geçmeden kaydın onaylanmasını bekle. Yarım çizimi bırakacaksan **Çizimi iptal et** kullan.
+
+**Ortak çizim araçları**
+
+- **Çizgi** ve **Ok** için aynı duvar yüzeyinde başlangıç ve bitişi sırayla seç. Kablo güzergâhını **Çizgi** ile gösterip açıklamasına kabloyu yaz. Bu sürümde ayrı bir kablo güzergâhı editörü yoktur.
+- **Daire** için önce merkezi, sonra çevredeki bir noktayı seç. Duvar sınırını aşarsa daha küçük bir daire dene.
+- **Kalem** için basılı tutup aynı yüzeyde sürükle ve bırak. Köşe dönüyorsan her duvara ayrı çiz.
+- **Ölçü** için aynı yüzeyde iki nokta seç. Aralarındaki model mesafesi cm cinsinden yazılır. Uygulama öncesinde gerçek ölçüyü yerinde teyit et.
+
+Duvarın önünde dolap varsa farklı açıya geç. Kapı boşluğu, ön yüzey veya farklı bir duvar çizimi engelleyebilir. **Tavan** gibi işaret adları talimatın konusunu belirtir. Bu sürümde serbest çizim görünür duvar yüzeyiyle sınırlıdır.
+
+### Hangi notu ne zaman kullanmalı?
+
+| Amaç | Yapılacak işlem |
+|---|---|
+| Görüşmenin tamamına talimat | Metni yaz → **Not ekle** |
+| Belirli odada genel açıklama | Odaya git → metni yaz → **Odaya not ekle** |
+| Belirli bir prize ek açıklama | Metni yaz → ilgili kodun satırında **Not bağla** |
+| Yalnız bakış açısını saklama | Sahneyi kadrajla → kısa bir ad yaz → **Burayı kaydet**. Alan boşsa oda adı kullanılır. Lazer noktası kendiliğinden kalıcı işarete çevrilmez. |
+| Hareket eden mobilyaya talimat | Metni yaz → **Eşya düzenle** → yerleştirilmiş eşyayı seç → **Eşyaya not bağla** |
+
+Eşyaya bağlı not yerleşimle birlikte taşınır. Eşya kaldırıldığında son konumda **Bağlı eşya kaldırıldı** açıklaması kalır. Duvara koyduğun priz, yanındaki dolapla birlikte taşınmaz. **Dekorasyon → Dolap** bir açıklama işaretidir. Gerçek dolabı taşımak için **Eşya düzenle** kullan.
+
+**Açıklamayı düzenle** işaret metnini değiştirir. **Durumu ilerlet** her basışta **Açık → Bekliyor → Tamamlandı → Açık** sırasını izler. Bağımsız notlarda **Düzenle** ve **Notu sil** bulunur. İşaret satırındaki **Sil**, onayladığında bağlı notları ve yerleri de siler.
+
+### Canlı eşya düzenleme
+
+**Eşya düzenle → Eşya seç** ile mevcut parçayı bul veya **Kütüphane** ile yenisini ekle. Seçime göre **Taşı, Döndür, Kopyala, Yerleştir, Eşyayı sil, Vazgeç** seçeneklerini kullan. Taşıma önizlemesi geçicidir. Nihai konumu **Yerleştir** ile onayla. Canlı değişiklikler görüşmeye yazılır. Kişisel düzenin otomatik güncellenmez.
+
+**Geri al / Yinele** ile görüşmedeki düzenlemeleri geri çevirebilirsin. Bu ekran son 20 geri alma adımını oturum belleğinde tutar. Sayfayı yeniledikten sonra aynı işlem geçmişinin kalacağına güvenme. **Değişiklikler** alanında başlangıçla son durumun farklarına bak.
+
+## 5. Görüşmeyi bitir ve ertesi gün aç
+
+Önce taşıdığın eşyayı bırak veya vazgeç. **Eşya düzenle** modunu kapat. Yarım çizim varsa tamamla ya da iptal et. Bekleyen kayıt uyarısı kalmadığını, not, işaret ve yer sayılarını ve katılanların adlarını kontrol et.
+
+| Görüşme sonrası erişim | Katılımcı açısından sonuç |
+|---|---|
+| **Özel tut** | Varsayılan seçimdir. Sonucu yalnız sahibi açar. |
+| **Yalnız yerler** | Yetkili katılımcı kayıtlı bakışlar arasında geçer. Serbest yürüyemez. Bu seçeneği kullanacaksan önemli açıları önceden kaydet. |
+| **Serbest inceleme** | Yetkili katılımcı paylaşılan alanlarda kendi kamerasıyla gezer, odaları ve katmanları seçer. Kayıt değiştirilemez. |
+
+**Görüşmeyi bitir** düğmesine bas ve özeti okuyarak onayla. Sekmeyi kapatmak görüşmeyi bitirme işleminin yerine geçmez. Bitirme sırasında seçilen erişim katılmış kişilere topluca uygulanır. Kullanılmamış davetle sonradan yeni bir katılımcı eklenemez.
+
+- **Mühendis** arşivi **Görüşmelerim** listesinden açar. **Katılımcılar ve erişim** altında uygun üyeye **İnceleme izni ver** veya **Erişimi kaldır** işlemleri uygulanabilir. Erişimi kaldırmak önceden indirilmiş dosyaları geri çekmez.
+- **Usta** daha önce kullandığı daveti aynı hesapla açar veya erişim verilen görüşmeyi listeden seçer. Farklı cihazda da aynı hesap gerekir.
+- Arşiv son durumla açılır. **Önceyi göster** görüşme başlangıcına, **Sonrayı göster** sonuç düzenine geçer. Başlangıç, görüşmeye alınan kişisel düzeni de içerebilir. Bu karşılaştırma kapalı görüşmede ve dosyadan incelemede bulunur.
+- İlgili katmanı aç, **İşarete git** ile kayıtlı bakışa geç veya listeden bir yer seç. Bağlı bakış yoksa serbest incelemede ilgili odaya gidilebilir. **Yalnız yerler** izninde kayıtlı bakış gerekir.
+- Yeni bir revizyon gerekiyorsa sahibi **Kopyadan yeni görüşme** ile son durumu yeni görüşmenin başlangıcı yapabilir. Yeni davetleri ayrıca oluştur.
+
+### Örnek · D10 mutfakta üç priz ve bir dolap
+
+**İlk gün.** Mühendis D10'u, Elektrik ve Dekorasyon katmanlarını seçer. Kişisel düzeni gerekiyorsa önizler, görüşmeyi başlatır ve elektrikçiyle mobilyacıya ayrı davetler gönderir. Mutfakta üç noktaya ikili priz işareti koyar. Elektrikçi lazerle ikinci noktayı gösterir. Mühendis P-02'ye “Dolap kapağı açılınca erişilebilir kalacak” notunu bağlar. Dolabı taşır, yerleştirir ve “Tezgâha karşı son görünüş” adıyla bakışı kaydeder. **Serbest inceleme** ile bitirir.
+
+**Ertesi gün.** Mühendis normal turda kendi dolabını yine taşır. Elektrikçi eski daveti kendi hesabıyla açar. Elektrik katmanında P-02'yi bulur, **İşarete git** ile konuma geçer, bağlı notu okur ve **Önceyi göster / Sonrayı göster** ile dünkü değişikliği kontrol eder. Mühendisin bugünkü kişisel değişikliği arşive yansımaz.
+
+## 6. Görüşme dosyası ve sorun giderme
+
+**Görüşme JSON indir** arşiv sahibine sonuç ekranında ve listede sunulur. Örnek dosya adı `selvi-D10-2026-12-18-gorusme.json`. `canli-tur-v1` görüşmenin başlığını, tarihlerini, sahne sürümünü, kapsamını, önceki ve sonraki düzenlerini, ışığı, işaretleri, notları ve kayıtlı yerleri taşır. Model paketleri, ses, hesap oturumu, üyelikler ve davet bağlantıları dosyaya eklenmez. Dosyayı verdiğin kişi içeriği okuyabilir.
+
+1. **Canlı Tur → JSON içe aktar** bölümünden dosyayı seç. Boyut sınırı **2 MiB**. Önizlemede başlığı, tarihi, model sürümünü, daireleri ve sayıları kontrol et.
+2. **Dosyadan gez** yalnız dosyayı açar. **İptal** önizlemeyi kaldırır.
+3. Hesabına ayrı bir arşiv eklemek için giriş yap ve **Yeni özel görüşme olarak içe aktar** seç. Bu kopya kapalı ve özeldir. Eski davetler aktarılmaz.
+4. Yeniden ortak çalışma gerekiyorsa arşivden **Kopyadan yeni görüşme** başlat. Dosya tek başına çevrimdışı 3B paket değildir. Uyumlu sahne kaynaklarına erişmek gerekir.
+
+| Belirti | Önce neyi kontrol etmeliyim? |
+|---|---|
+| 3B görünüm açılmıyor | WebGL 2 destekli tarayıcı kullan. Normal turda galeriye geçebilirsin. |
+| Usta farklı bir oda bekliyor | Daireyi ve odayı kontrol et. **Bağlantılar** bölümünde sahnenin hazır olmasını bekle. Gerekiyorsa **Yeniden bağlan** kullan. |
+| Davet açılmıyor | Özgün bağlantıyı, kullanılan hesabı, davetin daha önce başka hesapça kullanılıp kullanılmadığını ve görüşmenin erişim seçimini kontrol et. |
+| Canlı işlem kaydedilmedi | Aynı sekmede kal. Bağlantı gelince **Tekrar dene** kullan. Bekleyen işlem o sekmenin oturumunda saklanmaya çalışılır. **Taslağı sil ve yenile** bekleyen işlemi kaybettirir. |
+| Sürüm değişti veya başka sekme yönetiyor | Önce hangi sekmenin açık olduğunu kontrol et. Gerekiyorsa yönetimi devral. Çakışan değişikliklerin kendiliğinden birleştirileceğini varsayma. |
+| Görüşmeyi bitiremiyorum | Düzenleme modundan çık, taşıma ve çizimi tamamla, bekleyen kaydı tekrar dene. |
+| İşaret görünmüyor | Doğru daireyi, odayı, katmanı ve önce/sonra seçimini kontrol et. Önünde eşya varsa açı değiştir. |
+| Dosya reddedildi | Kişisel yerleşim dosyasıyla görüşme dosyasını ayır. Bozuk, eksik, aşırı büyük, desteklenmeyen sürümde veya geçersiz yüzeyli dosya kabul edilmez. |
+| Kayıtlı sahne sürümü yüklenemedi | Arşivi farklı sürüme zorlamadan bağlantıyı kontrol et. Sahibiysen erişebildiğin görüşme JSON'unu sakla. Sürüm ve paket denetimi için [[Sanal Tur - Teknik Rehber]] bölümüne geç. |
+
+## Sürüm geçmişi ve kapsam
+
+Mobil kumanda `9a799c67`, ışık ve yansımalar `ca18f928`, hesaplı kişisel editör `3ec9d1a9`, odalar arasında taşıma `e6e31801`, zemin ve gölge düzeltmeleri `f4b8c490`, görsel kütüphane ve FPS düzenleme `8ee10db5`, canlı görüşme ve arşiv `0cd9efde` ile geldi. Bu rehber son sürümdeki kontrolleri anlatır. Fiziksel telefon, mikrofon, ağ ve tarayıcı koşullarına göre bağlantı deneyimi değişebilir. Güncel doğrulama kapsamı için [[Sanal Tur - Ana Rehber]] ve [[Sanal Tur - Teknik Rehber]] kayıtlarına bak.
+
+
+## Sanal Tur - Teknik Rehber.md
+
+---
+title: Sanal Tur - Teknik Rehber
+date: 2026-12-18
+tags: [sanal-tur, mustafa-selvi, threejs, webrtc, teknik-devir]
+source: "[[Sanal Tur - Ana Rehber]]"
+---
+
+# Sanal Tur teknik devir rehberi
+
+[[Sanal Tur - Ana Rehber]] · [[Sanal Tur - Kullanım Rehberi]] · [[Canlı Tur - Kararlar ve Fikirler]] · [[Mustafa Selvi Projesi Master Bilgi Bankası]]
+
+18 Aralık 2026 · Yayımlanan kaynak **0cd9efde5602df050f6fb768139d3ebbb3de0489**. Depo kesiti `[yerel]/.codex\worktrees\selvi1312\muhendis-mimar-portali`. Aşağıda göreli yollar bu kökten başlar. Sonraki revizyonda kaynak commit, çalışan dağıtım ve sahne manifestini yeniden karşılaştır.
+
+## 1. Değişiklik nerede yapılır?
+
+| Amaç | İlk bakılacak dosyalar | Değişen veri |
+|---|---|---|
+| Açılış, galeri, tam ekran, mobil arayüz | `src/app/sanal-tur/page.tsx`, `interior.tsx`, `tour.module.css` | Normal tur ve ortak arayüz |
+| Kamera, oda başlangıcı, kapı, yürüyüş | `tour.ts`, `public/selvi/rooms.json`, `map.bin`, `kat-*.bin` | Yürüme ağı ve sahne |
+| Malzeme, yansıma, gölge | `surface.ts`, `shadows.ts`, `mirrors.json`, atlaslar | Model görünümü, yeniden çekilecek galeri |
+| Taşıma, seçim, kopya ve silme | `editor.ts`, `editor-bar.tsx`, `library.tsx`, `instances.ts`, `layout-data.ts` | Kişisel düzen veya toplantı kopyası |
+| Hesaba kayıt ve taslak | `storage.ts`, `src/app/api/sanal-tur/route.ts` | Sürümlü kişisel kayıt |
+| Toplantı, katılım, inceleme | `src/app/sanal-tur/canli/studio.tsx`, `call.tsx`, `katil/page.tsx` | Bağımsız belge, sahne ve bağlantı |
+| Kalıcı işlemler | `src/app/api/sanal-tur/canli/[[...path]]/route.ts`, `src/lib/canli-tur/server/service.ts` | Yetki, veritabanı ve revizyon |
+| Ses ve eşler arası iletişim | `src/lib/canli-tur/transport.ts`, `audio.ts`, `next.config.ts` | WebRTC, izin ve veri yedeği |
+
+[Normal tur](https://muhendislik-site.vercel.app/sanal-tur) · [Canlı stüdyo](https://muhendislik-site.vercel.app/sanal-tur/canli). Gerçek katılım bağlantısı gizli bilgi içerir.
+
+## 2. Blender ve web modelinin üretim geçmişi
+
+Önce [[Mustafa Selvi Projesi Master Bilgi Bankası]], [[Türkiye Mimari İç Mekan Standardı]], ikinci normal kat paftası, mimari DXF, tefriş ve onaylanmış istisnaları karşılaştır. Yerel mimari kaynak `[yerel]/Desktop\MUSTAFA SELVİ-antigravity`. Kapsam D10–D15 ve ortak hol. Dış panorama temsilidir. Görüşmede yapılan sanal yerleşimler için tesisat ve uygulama uygunluğu ayrıca kontrol edilir.
+
+**Üretim kökü** `D:\BlenderAssets\projects\Selvi_Revizyon_1312`. Düzenlenmiş Blender kopyası `Teslim\Selvi_Kat2.blend`. Özgün `kat2_stage4_final.blend` korunur. Teslimdeki Cycles görüntüleri Blender aşamasına aittir. Sonraki tefriş, cihaz, malzeme ve editör değişikliklerinin bir kısmı yalnız web türevlerindedir. Eski Blender kopyasını yeniden dışa aktarıp sitenin üzerine yazmak bu geliştirmeleri kaybettirebilir.
+
+### Revizyon dosyaları
+
+1. **İlk çıkarım.** `pipeline.py` Blender 5.3 ile teslim kopyasını açıp `raw.py` çalıştırır. Ardından `mini.py`, `nav.py`, `pack.py`, `bake.py` ile sadeleştirme, gezinme, paketleme ve ışık aşamaları gelir. Bu ilk sıra bütün güncel web revizyonlarını içermez.
+2. **Yürüyüş.** `free.py` ile mobilyaları yürüyüş engellerinden ayır. Mimari sınırlar ve kapı boşlukları korunur. İç kapılar açık geçiş verir, girişler yaklaşınca açılır. Eşya çakışması ve kamera yürüyüşü farklı kontrollerdir.
+3. **Web tefrişi ve malzeme.** Arşivde `light14.py`, `light15.py`, `light16.py`, `check16.py`, `verify16.py` bulunur. 15 Aralık malzeme kaydında `whole.pkl` → `make17b.py` → `crafted.pkl` ve `craftcolors.json` → proje Python ortamında `light17d.py`, `polish17d.py` sırası kullanıldı. O aşamanın geometrisi `out17e/kat-*.bin`, atlası `out17d/radiance.webp`. Doku ve cihaz panelleri için `finish17b.cjs`, `face17d.cjs`, denetim için `verify17.py`. Galeri yardımcıları `pics17.cjs`, `hall17.cjs`, `close17.cjs`, `deliver17.py`.
+4. **Gruplar.** `meta.py` ve `groups18.py` ilk 296 grubun üçgen aralıklarını çıkardı. `groups19.py`, `extra19.py`, `check19.py` ile 936 gruba ve sabit donatılara genişletildi. Sonra `orig21.json`, `meta.json`, `groups21.py` ile ilişkiler yenilendi. Yayımlanan `pieces.json` içinde **1.168 eşya kaydı ve 443 duvar kutusu** var. Betiklerdeki SITE hedefinin ayrı çalışma kopyası olduğunu doğrula. Üçgen aralıkları paket sırasına bağlıdır.
+5. **Temas.** `bake20.py`, `contact20.py`, `contact.json`, `contact.ts`, `shadows.ts` beraber incelenir. Eşya yer değiştirince eski yerde gölge ve yeni yerde havada kalma olmamalı. Alaturka taşınırken özgün deliği kapatan döşeme şeritleriyle shader açıklığını kontrol et.
+
+Bunlar tarihsel üretim aşamalarıdır. Yeniden üretimde önce betiğin girişlerini, Blender ve Python ortamını, çıktılarını ve hangi dosyaların üzerine yazdığını kontrol et. Tüm arşivi sırayla çalıştırma.
+
+### Paket yapısı
+
+- `public/selvi/kat-0.bin` ortak alan, `kat-10.bin`–`kat-15.bin` dairelerdir. Gzip açılınca 16 baytlık başlıkta iki geçiş için köşe ve indeks adetleri vardır. Her geçişte köşe başına 24 bayt, indeks başına 4 bayt. İndeks sayısı üçün katı olmalı, indeks kendi köşe sayısından küçük ve okuma sonu paket uzunluğuna eşit olmalı.
+- `rooms.json` başlangıç konumu, açı, alan ve birim verir. Hol ve D10–D15 sırasıyla 1, 13, 13, 12, 13, 13, 12 konum barındırır. 77 konumun hepsine ortak holden erişilebilmeli. `plan.png` kat planı.
+- `map.bin` gzip içindeki 1.190 × 590 hücreli 4 cm ızgara. Adres `round(y*25)*1190 + round(x*25)`. Yürünebilir başlangıçta değer 128 + oda kimliği. `grid.json` canlı belge doğrulamasında kullanılan sıkıştırılmış oda bilgisi, `floor.json` editör birim sınırları. Üçünü aynı mekânsal kaynaktan doğrula.
+- `radiance.webp` ışık atlası, `panels.webp` cihaz yüzleri, `oakN.webp`, `walnutN.webp`, `wallN.webp`, `linenN.webp`, `stoneN.webp` yüzey ayrıntıları, `hillside.webp` dış görünüm, `library.webp` eşya küçük resimleri. Kanal 2 parke, 3 mobilya, 15 fırçalı metal, 16–21 cihaz paneli. Clip-in tavanın 30 cm modül başlangıcı ışık verisinin RG kanallarındadır. UV ve kanal değişikliğinde `surface.ts` ile atlası beraber incele.
+- `public/selvi/MODELS.txt` ve `LICENSE-2.0.txt` kaynak ve lisans kayıtlarıdır. MimarKatalog, Poly Haven CC0 ve NVIDIA USDCraft Apache-2.0 farklı koşullar taşır. Tek lisansı tüm pakete genelleme. Yeni modelin lisansını, yönünü, ölçeğini, sadeleştirme ve malzeme değişimlerini kaydet. Galeriyi son web modelinden yeniden çek.
+
+## 3. Editör, kişisel düzen ve belge ayrımı
+
+`pieces.json` kimlik, birim ve ağ aralıklarını, `mounts.json` ebeveyn ve destek yüzeylerini, `joints.json` grup ilişkilerini destekler. `layout-data.ts` içinde `lookup`, `sourceId`, `family`, `positionOf`, `supportAt`, `magnet`, `validLayout`, `fits` birlikte izlenir. Masayı taşıyınca üstündeki parçanın bağıl konumunu ve kopyaya ait kardeşleri de kontrol et. `~` ekli kimlik kopyadır. `[0,0,0,0]` silinme işaretidir.
+
+Layout içinde ilk üç sayı merkez koordinatları metre cinsinden x, y, z, sonuncusu başlangıç yönüne göre derece cinsinden dönüş. Görsel temas merkezi `grounded` ile hesaplanır. Kişisel düzen ana modeli ve diğer hesapları değiştirmez. Kalıcı model revizyonunda kimlik ve başlangıç merkezlerini koru veya dönüştürücü hazırla.
+
+`storage.ts` hesap başına `selvi.v1.<owner>` yerel taslağını GET /api/sanal-tur ile alınan sunucu sürümüyle karşılaştırır. PUT gövdesi owner, version ve layout taşır. Sunucu sahibi ve düzeni doğrulayıp şifreli veriyi selvi_layouts tablosuna yazar. Yanıtta sürüm bir artmalıdır. Yetki, sürüm veya doğrulama hatasında otomatik yazma durur. Çakışmada taslağı önce dışa aktar, sonra sunucu kopyasıyla karşılaştır. Sayfa kapanışında gönderim denenmesi teslim garantisi vermez.
+
+| Dosya | Kimlik | İçerik |
+|---|---|---|
+| Kişisel yerleşim | selvi-layout-v1, model ca18f928 | changes içinde kimlik, birim, move/add/delete, template, before/after, boyut ve görsel merkez. Geliştiriciye yerleşim tarifi. |
+| Canlı görüşme | canli-tur-v1, proje selvi, sahne selvi-8ee10db5 | Başlık, zaman, kapsam, önce ve sonra. Geometri, mikrofon sesi, hesap veya davet içermez. |
+| Manifest | src/lib/canli-tur/selvi-8ee10db5.json | Kaynak ve varlık yolundan SHA-256 değerine eşleme. |
+
+Kişisel JSON'un yalnız schema adını değiştirmek canlı belge üretmez. Başlangıç kişisel düzenin kapsamla sınırlanmış kopyasından oluşturulabilir. İndirilen JSON okunabilir metin içerir. Paylaşmadan önce notları kontrol et.
+
+## 4. Sahne sürümünü güncelleme
+
+Normal tur `public/selvi`, canlı tur `public/selvi-8ee10db5` kullanır. `sceneVersion` sabiti `src/lib/canli-tur/document.ts` içindedir. 69 manifest girdisinin 53'ü public/selvi/ anahtarı taşır. `canli/assets.ts` bu anahtarla beklenen özeti bulur, sürümlü dizinden baytları alır, Web Crypto ile SHA-256 karşılaştırır. Kaynak kod girdilerini testler denetler.
+
+1. Önce ayrı kopyadaki normal turda geometri, yüzey, oda başlangıcı, harita, eşya ve galeri verilerini uyumlu üret.
+2. Önceki hesap düzeni ve kapalı görüşme örneklerini dene. İşaretler başka duvara veya eşyaya kaymamalı.
+3. Koordinat veya kimlik değişikliğinde ayrı sürümlü paket ve manifest oluştur. Sabit, oda importu, ızgara, manifest ve okuyucu yollarını birlikte ele al. Farkı anlamadan hash yenileme.
+4. Bu sürüm tek sabit sahne doğrular. Eski klasörü saklamak tek başına geriye uyumluluk sağlamaz. Eski belge için doğru okuyucuya yönlendirme veya ayrı kopyaya doğrulanmış dönüşüm gerekir.
+5. Yerel SHA ile yayın sonrası HTTP baytlarını karşılaştır. Eksik .bin isteği HTML hata sayfası döndürebilir. Sürümlü klasörün Vercel paketinde bulunduğunu doğrula.
+
+## 5. Canlı belge ve sahne
+
+`src/lib/canli-tur/document.ts` katı Zod şemasını, `validate.ts` mekânsal ve ilişkisel kontrolleri uygular. `begin` başlangıcı bağımsız kopyalar ve kapsam dışını çıkarır. Birimler 0 ve 10–15, katmanlar electrical, decor, site. Her iki durum layout, annotations, notes, places ve lighting taşır. Aydınlatma day veya night. Süreçte yalnız after değişir.
+
+- Belge en fazla 2 MiB. Durum başına işaret, not ve yer koleksiyonlarının her biri en fazla 500 kayıt. Metin en fazla 2.000 karakter, çizgi 2–256 nokta. Şema dışı anahtar, kopuk referans, hatalı oda, sahne ve sayısal değer reddedilir.
+- `canli/hit-test.ts` yüzeyi bulur, `annotation-layer.ts` sahnede işareti çizer. `stroke.ts` çizgiyi, `furniture.ts` eşya bağlantısını, `differences.ts` önce ve sonra farklarını işler. Duvarda yüz anahtarı, eksen, normal, kutu ve komşu oda hücresi sınanır. Eşya bağlantısında nesne kimliği ve yerel konum önemlidir.
+- Kayıtlı yer oda ve kamera pozu içerir. Poz x, y, z, yaw, pitch, fovDeg ve aspect taşır. Kayıtlı bakışta z sıfırdan büyük, 2,85 m'den küçük olmalı. Lazer geçicidir. Kalıcı talimat için işaret veya not gerekir.
+- `studio.tsx` kapsam, değişiklik, bitirme, dosya ve incelemeyi koordine eder. `call.tsx` gerçek oda ve sahneyi bağlar. `link.ts` ile test taşıyıcısından geçen sahne senaryosu gerçek ağ testinden ayrı değerlendirilir. `laser.ts` kısa ömürlü göstergeyi yönetir.
+
+## 6. Hesap, API ve kalıcılık
+
+Belgeler hesabı ortaktır. `requireSession` her istekte oturumu denetler. POST için aynı kaynak, JSON içerik tipi ve boyut kontrolü yapılır. Yanıtlar private/no-store. Paket içindeki rol yetki sağlamaz.
+
+Temel adres `/api/sanal-tur/canli`. Aşağıdaki yollar bu adrese eklenir.
+
+| Yöntem ve yol | İşlev |
+|---|---|
+| GET kök | Sahibinin ve hâlen erişebildiği toplantıların listesi |
+| POST kök | Başlangıçtan canlı oturum üretir. Oda kimliği ve yönetici anahtarı döner. Yeni oda bayrağı burada uygulanır. |
+| POST /import | Bitiş zamanı olan belgeyi bağımsız kapalı arşiv olarak alır. Kullanıcı ve işlem kimliği tekrarı engeller. |
+| POST /join | Daveti oturumdaki hesaba bağlar. İlk kullanımda tek hesap kazanır. |
+| GET /{id}/state | Yetkili belge, sahiplik, revision, epoch, durum ve politika. Üye listesi sahibine gider. |
+| POST /{id}/invites | Tek kullanıcılı davet üretir. renew önceki daveti ve ilişkili erişimi iptal edebilir. |
+| POST /{id}/members | Üyeyi çıkarır veya inceleme erişimini ayarlar. Canlıda yönetici anahtarı gerekir. |
+| POST /{id}/takeover | Sahip açıkça devralır. Beklenen epoch eşleşirse artırılır ve eski anahtar düşer. |
+| POST /{id}/access | Hesap, canlı durum ve epoch'a bağlı uç kimliği, bilet ve ICE listesi döner. |
+| POST /{id}/signal | Yetkiyi yeniler, akran listesi, SDP, revizyon, susturma ve gerekirse küçük veri yedeği iletir. |
+| POST /{id}/changes | operationId, baseRevision, epoch ve yönetici anahtarı ile komut grubunu tek revizyonda uygular. |
+| POST /{id}/finish | Son değişiklikleri, paylaşım politikasını, bitiş zamanını ve kapanışı birlikte kaydeder. |
+
+`layout.replace`, `lighting.set` ve annotation/note/place için upsert veya remove desteklenir. Sunucu mevcut after üzerine uygular, belgeyi ve değişen eşyanın yerleşimini doğrular. Başarılı SQL güncellemesi ve işlem kaydı birbirine bağlıdır. Yanıt kaybolursa aynı operationId ile tekrar et. 409 durumunda sunucudan güncel durumu al ve taslağı koru. Yeni işlem kimliğiyle kör tekrar yapma.
+
+### Davet, gizlilik ve inceleme
+
+Davet /sanal-tur/katil sayfasında URL fragment'inden alınır, adres temizlenir, giriş tamamlanana kadar sekmede sessionStorage içinde bekler. Başarılı katılımdan sonra kaldırılır. İlk kullanım için yedi günlük süre vardır. Kullanılmış davet başka hesaba devredilemez. İptalden önce verilen bağlantıyla eski üyelik canlandırılamaz. Yeni katılım gerekiyorsa yeni davet üret. Yönetici anahtarını veya daveti loga, ekran görüntüsüne ya da örnek JSON'a koyma.
+
+Kapanışta **private** yalnız sahibi, **places** izinli katılımcıya kayıtlı yerler ve bunlara bağlı işaret/notlar, **free** izinli serbest inceleme sağlar. Places sunucuda işaret ve notları süzer. Tüm yerleşim geometrisinin gizlendiğini varsayma. İzin iptali daha önce indirilmiş dosyayı geri çağırmaz. Sahip biten toplantının içeriğini değiştiremez, paylaşım izni ayrı yönetilir.
+
+### PostgreSQL / Neon
+
+| Geçiş ve tablo | Görevi |
+|---|---|
+| 010 belge hesap altyapısı | Kullanıcı, oturum, oran sınırlaması |
+| 012 selvi_layouts | Hesap, sürüm, şifreli kişisel düzen |
+| 013 tour_sessions | Sahip, başlık, zamanlar, kapsam, sahne, şifreli belge, revizyon, durum, politika, yönetici özeti ve epoch |
+| tour_invites | Davet özeti, süre, kullanan hesap ve iptal |
+| tour_members | Oda ve hesap üyeliği, inceleme, susturma, iptal |
+| tour_operations | Oda başına benzersiz işlem ve revizyon sonucu |
+| tour_peers | Uç kimliği, hesap, epoch, bilet özeti, süre, şifreli bağlantı mesajı ve veri yedeği |
+
+`db/migrations/013_canli_tur.sql` tetikleyicileri kapanmış belgeyi korur. Devir ve kapanışta uçları, iptalde üyenin uçlarını temizler. Hesap silme zincirleme silmeye yol açabilir. `src/lib/belge-hesap/server/crypto.ts` AES-256-GCM kullanır. Sunucu belgeyi okumak ve doğrulamak için çözer. Başlık, zaman, kapsam ve üyelik gibi SQL metadata alanları açık kalır. Anahtar kaybı eski düzenleri erişilemez kılabilir. Anahtar değişimi öncesi doğrulanmış yedek ve yeniden şifreleme planı gerekir.
+
+## 7. Bağlantı, ses, maliyet
+
+Bu sürüm **WebRTC eşler arası ağ ve Neon üzerinden yetkili sinyalleşme** kullanır. İlk planlardaki LiveKit bir adaydı. Gerçek akış için LiveRoom ve TourAudio sınıflarını incele.
+
+1. İstemci /access alır. Sekmeler ayrı uç kimlikleri taşır. Çiftte kimliği küçük olan teklif üretir, diğeri yanıtlar. SDP, ICE adaylarını içeren anlık görüntü halinde iletilir. Bağlantı nesli değişince eski yanıt atılır. Ses ve veri kabul edilir, video ve ekran yayını tasarlanmamıştır.
+2. Veri kanalı sırasız ve yeniden iletimsizdir. Her pakette sürüm, oturum, epoch ve sıra kontrol edilir. pose, changed ve preview yöneticiye ayrılır. sync güncel görüntüyü ister. ready sahnenin cihazda çizildiğini bildirir. Bir insanın gördüğünü kanıtlamaz. Hareket hedefi yaklaşık 15 Hz, durağan kamerada poz daha seyrek yenilenir.
+3. Kanal hazırsa küçük veriler doğrudan geçer. Kalıcı kayıt API'de yapılır. Kamera kareleri veritabanına tek tek yazılmaz. Doğrudan bağlantı kurulamazsa HTTP ile son küçük durumlar iletilir. Önizleme ve ses yedekten geçmez. changed yalnız bildirimdir. Belge için yetkili state okunur.
+4. Mikrofon kullanıcı hareketiyle açılır. Dinleme ayrı çalışır. Kendi izi çalınmaz, uzak kimlik başına tek ses öğesi tutulur. Yönetici susturabilir, uzaktan mikrofon açamaz. Çıkışta yerel iz durur, ses öğeleri kaldırılır. Uygulama sesi kaydetmez. Tarayıcı izinleri, HTTPS ve Permissions-Policy içindeki aynı köken mikrofon izni birlikte gerekir.
+5. Google STUN adresleri ağ geçişi için kullanılır. İsteğe bağlı TURN_URL, TURN_USERNAME ve TURN_CREDENTIAL birlikte yapılandırılırsa aktarım sunucusu eklenir. Testte TURN sağlanmadı. Kısıtlı kurumsal ağlarda ve bazı NAT türlerinde ses bağlanamayabilir. TURN bilgileri yetkili istemcinin ICE yapılandırmasına gider. Süreli ve kota sınırlı erişimi tercih et. Doğrudan eşler birbirlerinin ağ bilgilerini görebilir.
+6. /signal uç süresini 25 saniye yeniler. İstemci başarılı yanıttan sonra 12 saniye yanıt alamazsa bağlantı ve ses durumunu temizler. Süresi dolan satırlar sonraki sinyal temizliğinde silinir. İptal diğer uçlara sonraki yetki kontrolünde ulaşır.
+
+**Trafik.** Sağlıklı doğrudan bağlantıda sorguların arası yaklaşık 1,5 saniye, yedek yolda 400 ms artı yanıt süresi. Üç uçta 20 dakika için yaklaşık 2.400 sağlıklı sinyal çağrısı beklenir. Her HTTP isteğinde oturum kontrolü, POST için oran kontrolü ve servis sorguları vardır. State, belge kaydı ve varlıklar ek trafik oluşturur. N uçta en fazla N×(N−1)/2 eş bağlantısı gerekir. İzleyici katılımında mevcut uç sayısı için 12 sınır kontrolü vardır. Bu sayı cihaz performansı garantisi vermez.
+
+On dakikada hesap başına katılım 40, sinyal 3.600, diğer yazma 600 istek ile sınırlı. Aynı hesapla açılan sekmeler kotayı paylaşır. Sinyal isteği 96.000 bayt, yedek JSON 4.096 karakter sınırındadır. Vercel istek ve veri aktarımı, Neon sorgu ve işlem süresi, varsa TURN aktarılan baytı ayrı izle. Bu ölçülerden ücret veya ücretsiz kapasite sonucu çıkarılamaz.
+
+## 8. Geliştirme ve kabul
+
+Planlar `[yerel]/Desktop\muhendis-mimar-portali\docs\plans\canli-tur` altında. README, KABUL, DURUM ve 00–10 bölümleri amaçları açıklar. Masaüstündeki ana depo başka bir çalışma dalında olabilir. Eski durum satırlarını son sürüm ve tarihli kanıtla karşılaştır.
+
+Depo kökünde kurulu bağımlılıklar ve tarayıcılarla kullanılacak kontroller aşağıdadır.
+
+~~~powershell
+node --test scripts/check-selvi-tour.mjs
+node --import tsx --test scripts/check-selvi-editor.ts
+node --import tsx --test tests/canli-tur/*.test.ts
+node --test tests/canli-tur/browser.mjs
+node --import tsx --test tests/canli-tur/rtc.ts
+npm run check:tools
+node node_modules/typescript/bin/tsc --noEmit -p tsconfig.next.json
+npm run build
+~~~
+
+- İlk iki test yürüyüş bağlantısı, ağ indeksleri, yerleşim ve editör regresyonlarını yakalar. Belge, mobilya, ses, paket ve PGlite testleri iş kurallarını kontrol eder. Tek PGlite testi bağımsız üretim bağlantılarındaki tüm yarışları kanıtlamaz.
+- browser.mjs gerçek Three.js sahnesini izole Chromium bağlamlarında test taşıyıcısı ile çalıştırır. Kamera, lazer, belge ve inceleme için kullan. rtc.ts ise Chrome kanalıyla gerçek WebRTC, yapay mikrofon ve PGlite kullanır. Varsayılan headless Chromium bazı kurulumlarda mikrofonu desteklemeyebilir. İki yönde inbound RTP enerjisini ölç, yalnız düğme etiketine güvenme.
+- Dayanıklılık için geçici süreçte TOUR_SOAK seçeneğini etkinleştir. 18 Aralık çalışmasında 1.200.212 ms boyunca üç Chrome bağlamı her dakika canlıydı. İki izleyicinin her biri 17.848 zaman damgalı küçük paket aldı. İkisinde de medyan 0 ms, yüzde 95 değeri 1 ms, en yüksek 109 ms. 2.415 access/signal çağrısında toplam 1.034.850 JSON karakteri sayıldı. HTTP başlıkları ve RTC trafiği bu sayıya girmez. Aynı bilgisayarda ölçüldü. Fiziksel cihazlar, farklı ağlar ve tam sahnenin bütün K12 koşulları ayrıca sınanmalı. Son üyelik yetkisi düzenlemesinden sonra kısa DB ve RTC testleri tekrar geçti.
+- Next HTTP ile yerel kabul için tamamlanmış build kullan. Üretim bağlantısı ve Vercel ortamı bulunmayan ayrı süreçte ilk komutla sunucuyu aç. İkinci komutu ayrı terminalde çalıştır. local-db.mjs Neon HTTP isteğini geçici PGlite'a yönlendirir ve kurulumu iki kez dener. Süreç bitince veri kaybolur. Yerel denemede üretim seçeneğini etkinleştirme.
+
+~~~powershell
+node --import ./tests/canli-tur/local-db.mjs node_modules/next/dist/bin/next start --hostname 127.0.0.1 --port 3168
+node --test tests/canli-tur/live.mjs
+~~~
+
+Bu senaryo iki hesap ve ayrı Chrome süreçleriyle davet, reddedilen erişim, ses, kopma ve geri dönüş, kapanış, inceleme, dosya aktarımı ve iptali sınar. Üretim seçeneği gerçek hesap ve kayıt oluşturup temizlediğinden yalnız yetkili yayın kabulünde kullanılmalıdır. Gerçek cihazda mobil izin reddi, ekran kilidi, ağ geçişi, arka plan, ikinci yönetici sekmesi, hesap çıkışı ve çıkarılan katılımcının sesinin kesilmesini ayrıca gözle.
+
+## 9. Yayın ve geri alma
+
+1. Çalışma kopyasındaki PROJECT.md, AGENTS.md, ilgili test ve yayın kuralları ile vercel.json durumunu kontrol et. Değişiklikleri grupla. Geçici günlük, gerçek davet, gizli ortam dosyası ve yerel veritabanını ekleme.
+2. npm run build öncesi `scripts/prepare-belge-account.mjs` çalışır. Üretim ve hesap koşulları sağlanınca 010 ve 012 hazırlanır. Canlı özellik etkinse 013 işlem kilidi ile kurulur. Oturum tablosu varken uç tablosunun eksikliği hata üretir. Kısmi kurulumda tabloları silme. Yedek al, farkı incele ve ileri yönlü düzeltme hazırla.
+3. Gizli ortam yönetiminde DATABASE_URL, BELGE_ACCOUNT_ENABLED, BELGE_ACCOUNT_PROFILE_KEY, BELGE_ACCOUNT_RATE_SALT ve CANLI_TUR_ENABLED ayarlarını denetle. Şifreleme anahtarıyla kayıtların uyumunu koru. Değerleri nota kopyalama.
+4. Tek doğrulanmış sürümü yayımla. Üretim adresinin beklenen commit'e gittiğini doğrula. Normal turda 77 başlangıç, mobil hareket, galeri ve kişisel düzeni, canlıda sürümlü dosyaları, hesap, davet, bağlantı, ses, kapatma ve arşiv erişimini örnekle. Başarılı build tek başına kullanıcı akışını kanıtlamaz.
+5. Sorunda önce yeni oda açmayı özellik bayrağıyla durdur. **Bayrak yalnız yeni oda açılmasını keser.** Açık toplantılar, içeri alma ve arşiv için gerekirse ayrıca erişim tedbiri al. Önceki sağlıklı ve kayıtlarla uyumlu dağıtıma dön. 012 ve 013 tablolarını, şifreleme anahtarlarını, arşivi ve sürümlü sahneleri silme. Geri dönüşte normal ve canlı okumaları yeniden kontrol et.
+
+## 10. Sorun giderme
+
+| Belirti | Kontrol sırası |
+|---|---|
+| Oda yanlış veya geçiş kapalı | rooms başlangıcı → map hücresi ve ortak holden erişim → kapı açıklığı → grid ve floor |
+| Taşıyınca başka eşya da oynuyor | Paket üçgen sırası → pieces ranges → ebeveyn ve kopya bağı → paylaşılan köşe |
+| Eşya havada veya eski yerde gölge var | contact → destek yüzeyi → grounded → gölge ve atlas |
+| Sahne eksik veya uyuşmuyor | Sürümlü URL → gerçek bayt özeti → manifest → dağıtım dışlamaları |
+| 401 / 403 / 404 | Giriş ve aynı kaynak → yönetici anahtarı ve sahip → üyelik, davet, kapanış ve politika. Yetkisiz kaynağın gizlenmesi 404 üretebilir. |
+| 409 / 410 | Revision veya epoch değiştiyse state yenile. Uç süresi dolduysa yeniden yetki al. Başka sekmenin yönetimini sessizce devralma. |
+| 413 / 422 | UTF-8 boyutu → şema, model, sürüm → kapsam → bağlı not, yüz, oda ve yerleşim |
+| 429 / 503 | Sekme sayısı ve oran penceresi → yeni oda bayrağı → hesap ayarları → migration ve Neon erişimi |
+| Görüntü geliyor, ses yok | HTTPS → mikrofon izin başlığı → işletim sistemi ve tarayıcı → kullanıcı hareketiyle oynatma → susturma → ICE ve TURN → RTP sayaçları |
+| Görüntü donuyor veya eski işaret kalıyor | Sekme görünürlüğü → epoch → signal dönüşü → revision → sahne, poz sırası ve ready |
+| Kayıt yanıtı kayıp | Taslağı koru → aynı operationId ile tekrar et → state ile karşılaştır → çakışmayı çöz |
+
+Yeni bakım kaydında tarih, kaynak commit, değişen paketler, test ortamı, ölçüm yöntemi, sonuç ve açık kalan sınırları birlikte yaz. Örneklerde kişisel bilgileri ve gizli anahtarları saklama.
+
+
+## Canlı Tur - Kararlar ve Fikirler.md
+
+# Canlı Tur | Kararlar ve öneri arşivi
+
+> **Tarihsel plan · 17 Aralık 2026.** Uygulama 18 Aralıkta yayımlandı. Seçilen fikirler ile gerçekten çalışan işlevleri ayırmak için [[Sanal Tur - Ana Rehber]] kaydına bak. Bu arşivdeki öneriler tek başına uygulama kanıtı değildir.
+
+
+17 Aralık 2026 · Mühendis Mimar Portalı · Mustafa Selvi
+
+Yeni öneri istendiğinde önce bu notu ve güncel uygulama durumunu oku. Uygulanmış olanları yeniden önermeden önce doğrula. Eski fikirleri yeni ihtiyaçlarla birlikte değerlendir. Kullanıcının bugün seçtiklerini, yeni önerileri ve özellikle istemediklerini ayrı tut.
+
+## Kullanıcının seçtiği kapsam
+
+- Kayıtlı kullanıcıların mevcut hesap sistemiyle canlı tur. Bağlantıyı mühendis paylaşır. Birden fazla izleyici aynı kamerayı, hareketleri, ışığı, oda ve eşya değişikliklerini görür.
+- Mühendisin lazeri, kalemi, oku, dairesi, numaralı noktası, notu, model ölçüsü, silgisi ve geri alma aracı. Duvarı işaretleyip başka açıdan dönünce işaret yerinde kalır.
+- Ustanın dokunduğu noktada kısa ömürlü, kime ait olduğu belli lazer. Kamerayı hareket ettirme veya kalıcı talimat verme yetkisi yok. Mühendis gerekli olanı kaydeder.
+- Katılımcı durumu ve isteğe bağlı site içi sesli görüşme. İzin vermeyen kişi görüntüyü takip eder.
+- Elektrik ustası modu. Priz, anahtar, vavien, TV, ağ, aydınlatma, pano, klima, kablo güzergâhı ve modelden ölçü. Sahada ve onaylı projede doğrulama gerekir.
+- Mobilya ve dekorasyon modu. Eşya, dolap, tezgâh, seramik, boya, asma tavan ve mevcut 3B kütüphane ile değişiklik gösterimi.
+- Şantiye kontrolü. Eksik, hata, söküm, tamir, bekleyen kontrol ve tamamlanan iş. Meslek katmanlarını ayrı yönetme.
+- Önce ve sonra karşılaştırması. Bitişte kapatma, yalnız işaretli yerler veya izin verilen katılımcılara bağımsız serbest inceleme.
+- Görüşme sonunda evi o tarihteki haliyle saklama. Talimatlara odalarda dönme, notları, işaretleri, gösterilen yerleri ve eklenen/kaldırılan eşyaları JSON ile dışa ve içe aktarma.
+
+## Eski önerilerden sonra yönü değişenler
+
+- Görüşmenin videosu, sesi ve hareketlerini kaydederek zaman çizelgesinde tekrar oynatma kullanıcı tarafından seçilmedi. Aranan deneyim dünkü evin içinde bugün serbestçe gezmek.
+- İlk öneride üyeliksiz davet vardı. Güncel karar mevcut kayıt sistemi. Plan iki rolün de giriş yapması varsayımıyla hazırlandı. Herkese açık normal tur etkilenmez.
+- PDF iş emri ve otomatik görüşme dökümü ilk uygulamaya alınmadı. Öncelik JSON ve gezilebilir sonuç.
+
+## İleride yeniden değerlendirilecek fikirler
+
+| Öneri | Somut fayda | Önkoşul |
+|---|---|---|
+| Mekanik tesisat modu | Sıcak/soğuk su, gider, radyatör, kombi, klima, boru hattı ve vana konumları | Tesisat sembolleri ve model doğrulama |
+| İş emri ve PDF | İşaretli oda görseli, planda konum, kot, açıklama, malzeme ve adet özeti | Numaralı, onaylı işaretler |
+| Mimar, ev sahibi ve farklı ekipler | Görüşme başına gerekli katmanları paylaşma | Erişim sınırları |
+| Düşük donanım | Daha hafif sahne veya isteğe bağlı canlı video aktarımı | Gerçek cihaz ölçümleri ve maliyet |
+| Farklı projeler | Diğer daire ve binalara aynı oturum özelliklerini taşıma | Proje kimliği ve sürümlü sahne |
+| Şeffaf duvar ve disiplinler | Modellenmiş tesisatı, mimari, statik, elektrik ve mekanik katmanları birlikte inceleme | Kaynak modeller ve doğru koordinat eşlemesi |
+| Yapay zekâ destekli iş listesi | Mühendisin seçtiği yazılı notlardan onaylanabilir görevler | Kullanıcı onayı, veri sınırları. Ses kaydı varsayma. |
+| Saha fotoğrafı ve revizyon geçmişi | Uygulamayı tasarımla, dünkü talimatı bugünküyle karşılaştırma | Tarihli referans, fotoğraf erişimi |
+| Daireye özel QR | Kapıdan doğru izinli iş listesine erişme | Kimlik denetimi ve iptal edilebilir bağlantı |
+| Artırılmış gerçeklik | Telefon kamerasındaki gerçek duvara model işaretlerini hizalama | Kalibrasyon, hata ölçümü ve saha doğrulaması |
+
+## Yeni değerlendirme için notlar
+
+- “Gösterilen yer” için her kalıcı talimatın açısını otomatik sakla. Sadece sözle anlatılan alan için “Burayı kaydet” sun. Bütün lazer hareketlerini arşivleme.
+- Ustanın cihazının hangi sürümü çizdiğini göstermek, bir insanın talimatı anladığını teyit etmez. Gerekirse gelecekte ayrıca “Anladım” eylemi düşünülebilir.
+- Önce yerel örnek ve testler, sonra gerçek ağda ayrı cihazlar. Eski 100–200 ms hedefi ölçülmüş sonuç değildir.
+- Yeni tavsiye verirken kullanıcıya en sık yaşadığı saha problemini, geliştirme maliyetini ve doğrulanabilir kabul senaryosunu birlikte sun.
+
+## Yerel uygulama dosyaları
+
+- [[Mühendis Mimar Portalı]] · [[Mustafa Selvi Projesi Master Bilgi Bankası]] · [[2026-12-17]]
+
+- Bu not öneri arşividir. Uygulama ilerlemesinin tek kaydı DURUM.md dosyasıdır.

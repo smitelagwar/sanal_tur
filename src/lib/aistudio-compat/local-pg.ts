@@ -1,0 +1,164 @@
+import { PGlite } from "@electric-sql/pglite";
+import { neonConfig } from "@neondatabase/serverless";
+import { randomBytes } from "node:crypto";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+
+const LOCAL_DB_URL = "postgresql://user:local@ep-test.invalid/local";
+const LOCAL_FETCH_HOSTS = new Set(["api.invalid", "ep-test.invalid"]);
+
+type LocalPgState = {
+  ready: Promise<PGlite>;
+  profileKey: string;
+  rateSalt: string;
+  fetchInstalled: boolean;
+};
+
+declare global {
+  var __aistudioLocalPg: LocalPgState | undefined;
+}
+
+function hasExternalDatabaseEnv(env: NodeJS.ProcessEnv = process.env): boolean {
+  if (env.VERCEL) return true;
+  const candidates = [
+    env.DATABASE_URL,
+    env.POSTGRES_URL,
+    env.POSTGRES_PRISMA_URL,
+    env.POSTGRES_URL_NON_POOLING,
+    env.NEON_DATABASE_URL,
+    env.STORAGE_POSTGRES_URL,
+    env.VERCEL_POSTGRES_URL,
+  ];
+  for (const value of candidates) {
+    if (value && !value.includes("@ep-test.invalid/")) return true;
+  }
+  if (env.PGHOST && env.PGUSER && env.PGPASSWORD && env.PGDATABASE) {
+    return true;
+  }
+  return false;
+}
+
+async function bootPGlite(): Promise<PGlite> {
+  const db = new PGlite();
+  const root = process.cwd();
+  const readSql = (rel: string) =>
+    readFileSync(path.resolve(root, rel), "utf8");
+
+  await db.exec(readSql("db/migrations/010_belge_hesap.sql"));
+  await db.exec(readSql("db/migrations/012_selvi_layout.sql"));
+  await db.exec(readSql("db/migrations/013_canli_tur.sql"));
+  return db;
+}
+
+function formatPgValue(value: unknown): string | null {
+  if (value === null || value === undefined) return null;
+  if (value instanceof Date) return value.toISOString();
+  if (typeof value === "object") return JSON.stringify(value);
+  if (typeof value === "boolean") return value ? "t" : "f";
+  return String(value);
+}
+
+function installNeonLocalFetch(state: LocalPgState): void {
+  if (state.fetchInstalled) return;
+  const nativeFetch = globalThis.fetch.bind(globalThis);
+
+  const localFetch: typeof fetch = async (input, init) => {
+    const rawUrl =
+      typeof input === "string"
+        ? input
+        : input instanceof URL
+          ? input.toString()
+          : input.url;
+
+    let hostname = "";
+    try {
+      hostname = new URL(rawUrl, "http://localhost").hostname;
+    } catch {
+      return nativeFetch(input, init);
+    }
+
+    if (!LOCAL_FETCH_HOSTS.has(hostname)) {
+      return nativeFetch(input, init);
+    }
+
+    const bodyText =
+      typeof init?.body === "string"
+        ? init.body
+        : input instanceof Request
+          ? await input.text()
+          : "";
+    const { query, params } = JSON.parse(bodyText) as {
+      query: string;
+      params?: unknown[];
+    };
+
+    try {
+      const db = await state.ready;
+      const { fields, rows, affectedRows } = await db.query(query, params, {
+        rowMode: "array",
+      });
+      return Response.json({
+        fields,
+        rows: rows.map((row) => (row as unknown[]).map(formatPgValue)),
+        rowCount: affectedRows ?? rows.length,
+      });
+    } catch (error) {
+      const pgCode =
+        typeof error === "object" && error !== null && "code" in error
+          ? String((error as { code?: unknown }).code ?? "")
+          : undefined;
+      return Response.json(
+        { message: "Query failed", code: pgCode },
+        { status: 400 },
+      );
+    }
+  };
+
+  neonConfig.fetchFunction = localFetch;
+  state.fetchInstalled = true;
+}
+
+export function isLocalPgFallbackActive(
+  env: NodeJS.ProcessEnv = process.env,
+): boolean {
+  return !hasExternalDatabaseEnv(env);
+}
+
+/**
+ * Bootstraps an isolated, in-memory PGlite PostgreSQL instance running the
+ * exact 010 / 012 / 013 SQL migrations whenever no external DATABASE_URL is
+ * configured (standalone AI Studio preview / local development).
+ *
+ * When DATABASE_URL (or Vercel env) is configured, this function is a no-op so
+ * re-integration into the main portal uses production Neon untouched.
+ */
+export function ensureLocalPgRuntime(
+  env: NodeJS.ProcessEnv = process.env,
+): boolean {
+  if (hasExternalDatabaseEnv(env)) return false;
+
+  let state = globalThis.__aistudioLocalPg;
+  if (!state) {
+    state = {
+      ready: bootPGlite(),
+      profileKey: randomBytes(32).toString("base64"),
+      rateSalt: randomBytes(32).toString("hex"),
+      fetchInstalled: false,
+    };
+    globalThis.__aistudioLocalPg = state;
+  }
+
+  installNeonLocalFetch(state);
+
+  if (!env.DATABASE_URL) env.DATABASE_URL = LOCAL_DB_URL;
+  if (!env.BELGE_ACCOUNT_ENABLED) env.BELGE_ACCOUNT_ENABLED = "true";
+  if (!env.CANLI_TUR_ENABLED) env.CANLI_TUR_ENABLED = "true";
+  if (!env.BELGE_ACCOUNT_PROFILE_KEY) {
+    env.BELGE_ACCOUNT_PROFILE_KEY = state.profileKey;
+  }
+  if (!env.BELGE_ACCOUNT_RATE_SALT) {
+    env.BELGE_ACCOUNT_RATE_SALT = state.rateSalt;
+  }
+
+  return true;
+}

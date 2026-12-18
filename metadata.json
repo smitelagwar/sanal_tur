@@ -1,0 +1,6 @@
+{
+  "name": "Mustafa Selvi | 3B Sanal Tur",
+  "description": "Mustafa Selvi projesinin ikinci katındaki altı daireyi kat planından seçin, odalarda serbestçe yürüyün, eşyaları düzenleyin ve Canlı Tur ile paylaşın.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
