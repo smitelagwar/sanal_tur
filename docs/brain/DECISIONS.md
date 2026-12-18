@@ -83,3 +83,11 @@ Projenin önemli mimari ve tasarımsal kararları kısa ADR kayıtları halinde 
 - **Alternatifler:** AI Studio içinde `next@16`'ya zorla yükseltmek (yüksek dev sunucu bozulma riski) veya ikili dosyaları depoya geri koymak (`H-001` eşitleme kilidi).
 - **Etkilenen bölümler:** `src/lib/aistudio-compat/scene-cache.mjs`, `scene-assets.ts`, `local-pg.ts`, `next.config.ts`, `.gitattributes`, `MIGRATION.md`.
 - **Yeniden değerlendirme koşulu:** AI Studio platform şablonu resmen Next 16'ya geçtiğinde bu depo da Next 16'ya yükseltilebilir.
+
+### ADR-011 — Sahne V2 açılış kataloğu, salt okunur Orijinal mod ve katkısız `selvi_layout_versions` şeması
+- **Tarih:** 2026-12-18 (`0.2.0-sahne`)
+- **Karar:** (1) `/sanal-tur` açılışı 3B/Three.js, oturum veya mikrofon tetiklemeden hafif Sahne kataloğunu sunar; 3B sahne yalnızca `/sanal-tur/proje/[slug]?mod=...` altında dinamik yüklenir. (2) `original` ve `version` modlarında `editor-bar.tsx` içinde `storage.ts` `connect()` hiç çağrılmaz; böylece oturum açıkken bile `Orijinali gez` kişisel kayda sıfır yazma yapar. (3) Adlandırılmış sürümler ve geri yüklemede otomatik oluşturulan kurtarma kopyaları mevcut `selvi_layouts` tablosunu bozmadan `014_selvi_layout_versions.sql` ile ayrı `selvi_layout_versions` tablosunda AES-256-GCM şifreli tutulur.
+- **Gerekçe:** 16 SHA-256 korumalı sahne/editör dosyasını (`storage.ts`, `editor.ts` vb.) ve ana portaldaki mevcut `selvi_layouts` / `canli-tur` sözleşmelerini bozmadan Sahne V2 tasarımını ve çoklu kişisel sürüm akışını eksiksiz kazandırmak.
+- **Alternatifler:** `storage.ts` veya `selvi_layouts` şemasını kırıcı biçimde değiştirmek (SHA-256 manifestini ve ana portal geriye uyumunu bozacağı için reddedildi).
+- **Etkilenen bölümler:** `src/app/sanal-tur/{page.tsx,sahne/**,proje/[slug]/**,interior.tsx,editor-bar.tsx}`, `src/lib/sanal-tur/*`, `src/app/api/sanal-tur/{route.ts,surumler/**,canli-baslat/**,disa-aktar/**}`, `db/migrations/014_selvi_layout_versions.sql`.
+- **Yeniden değerlendirme koşulu:** İkinci gerçek mimari proje eklendiğinde `PROJECTS` listesi (`src/lib/sanal-tur/catalog.ts`) genişletilerek çoklu proje dizini otomatik etkinleşir.

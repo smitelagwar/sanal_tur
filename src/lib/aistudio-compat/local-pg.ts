@@ -58,6 +58,7 @@ async function bootPGlite(): Promise<PGlite> {
   await db.exec(readSql("db/migrations/010_belge_hesap.sql"));
   await db.exec(readSql("db/migrations/012_selvi_layout.sql"));
   await db.exec(readSql("db/migrations/013_canli_tur.sql"));
+  await db.exec(readSql("db/migrations/014_selvi_layout_versions.sql"));
   return db;
 }
 
@@ -70,7 +71,9 @@ function getReadyDb(state: LocalPgState): Promise<PGlite> {
 
 function formatPgValue(value: unknown): string | null {
   if (value === null || value === undefined) return null;
-  if (value instanceof Date) return value.toISOString();
+  if (value instanceof Date) {
+    return value.toISOString().replace("T", " ").replace("Z", "+00");
+  }
   if (typeof value === "object") return JSON.stringify(value);
   if (typeof value === "boolean") return value ? "t" : "f";
   return String(value);

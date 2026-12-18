@@ -13,14 +13,15 @@ node scripts/warm-selvi-cache.mjs --out ./selvi-offline-bundle  # Çevrimdışı
 
 ### Birim, Bütünlük ve Tip Denetimi (40 Test)
 ```bash
-# Tüm birim ve regresyon testleri tek komutta (6 tur + 13 editör + 18 canlı tur + 3 sahne varlık/arşiv)
+# Tüm birim ve regresyon testleri (6 tur + 13 editör + 18 canlı tur + 3 sahne varlık/arşiv) + Sahne V2 (9 test)
 npm run test:unit
+./node_modules/.bin/tsx --test tests/sanal-tur/sahne.test.ts
 
 # TypeScript katı tip kontrolü (tests/canli-tur/rtc.ts ve yeni testler dâhil)
 ./node_modules/.bin/tsc --noEmit
 
-# AI Studio uyumluluk ve test dosyaları ESLint kontrolü
-./node_modules/.bin/eslint src/lib/aistudio-compat src/app/selvi src/app/selvi-8ee10db5 tests/aistudio-compat
+# Sahne, API ve AI Studio uyumluluk dosyaları ESLint kontrolü
+./node_modules/.bin/eslint src/lib/aistudio-compat src/lib/sanal-tur src/app/sanal-tur/sahne src/app/api/sanal-tur tests/sanal-tur tests/aistudio-compat
 ```
 
 *(Yerel PC'de Playwright Chromium kurulduktan sonra: `node --test tests/canli-tur/browser.mjs`)*
@@ -77,8 +78,8 @@ Beklenen: tüm HTTP kodları `200` ve oturum yanıtında `"available":true`.
 
 > **Ayrım kuralı:** Aşağıdakiler kod hatası değil, AI Studio'nun izole geliştirme ortamı nedeniyle burada fiziksel olarak sınanamayan gerçek ortam kontrolleridir. Bu sınırlamalar nedeniyle hiçbir özellik kaldırılmaz; yeni eklenen özelliklerin gerçek ortam kontrol maddeleri de bu listeye eklenir.
 
-- **Üretim derlemesi (`npm run build`):** `next dev` çalışmayan temiz ortamda ve ana portal (`muhendislik-site`) ile birleştirildikten sonra tam production build + Vercel dağıtım kontrolü.
-- **Gerçek PostgreSQL / Neon kalıcılığı:** `010`/`012`/`013` geçişleri, `prepare-belge-account.mjs`, kalıcı oturumlar, şifreleme anahtarı uyumu ve çoklu eşzamanlı yazma (`409` revizyon/epoch) senaryoları.
+- **Üretim derlemesi (`npm run build`):** `next dev` çalışmayan temiz ortamda ve ana portal (`muhendislik-site`) ile birleştirildikten sonra tam production build + Vercel dağıtım kontrolü (ana portal `/` rotasına dokunulmadan `/sanal-tur` altında).
+- **Gerçek PostgreSQL / Neon kalıcılığı:** `010`/`012`/`013`/`014` geçişleri (`selvi_layout_versions` + `last_room_id`), `prepare-belge-account.mjs`, kalıcı oturumlar, şifreleme anahtarı uyumu ve çoklu eşzamanlı yazma (`409` sürüm/kurtarma kopyası/revizyon) senaryoları.
 - **Gerçek cihaz ve ağlarda WebRTC ses + TURN:** Farklı ISS / mobil veri / kurumsal NAT arkasındaki fiziksel Android ve iOS cihazlarda gerçek mikrofon izni, karşılıklı ses enerjisi, susturma, arka plana geçiş, ağ kopması ve yeniden bağlanma.
-- **Uzun oturum performansı ve cihaz bellek/pil ölçümü:** Fiziksel telefonlarda 3B FPS, bellek tüketimi, çoklu daire geçişi ve 20+ dakika çoklu katılımcı görüşme kararlılığı.
-- **Yayın sonrası sahne bütünlüğü:** Canlı dağıtım URL'lerinde `/selvi/*` ve `/selvi-8ee10db5/*` gerçek HTTP baytlarının manifest SHA-256 özetleriyle eşleşmesi ve yeni sahne sürümü eklendiğinde eski arşivlerin korunması.
+- **Uzun oturum performansı ve cihaz bellek/pil ölçümü:** Fiziksel telefonlarda Sahne dokunmatik galeri/çekmece akışı, 3B FPS, bellek tüketimi, çoklu daire geçişi ve 20+ dakika çoklu katılımcı görüşme kararlılığı.
+- **Yayın sonrası sahne bütünlüğü:** Canlı dağıtım URL'lerinde `/selvi/*`, `/selvi-8ee10db5/*` ve `/fonts/sahne/*` gerçek HTTP yanıtlarının manifest SHA-256 özetleriyle eşleşmesi ve yeni sahne sürümü eklendiğinde eski arşivlerin korunması.

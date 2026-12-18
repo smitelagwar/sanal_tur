@@ -6,7 +6,7 @@ Bu belge, bu AI Studio deposunda geliştirilen değişikliklerin ana mühendisli
 
 - **Orijinal GitHub deposu:** `https://github.com/smitelagwar/muhendislik-site` (`main` dalı)
 - **Kaynak commit kimliği:** `c308961b9d062b8c9453272ed9ab9508417145cc`
-- **İlk taşınan sürüm:** `0.1.0-baseline` (2026-12-18) · Güncel: `0.1.2-portability-hardening`
+- **İlk taşınan sürüm:** `0.1.0-baseline` (2026-12-18) · Güncel: `0.2.0-sahne`
 - **Sahne sürümü:** `selvi-8ee10db5` (manifest: `src/lib/canli-tur/selvi-8ee10db5.json` — 69/69 SHA-256 doğrulandı)
 - **Çerçeve sürüm uyumu (AI Studio vs Ana Portal):**
   - Ana portal (`muhendislik-site`): `next 16.4.6`, `react 19.2.3`, `react-dom 19.2.3`, `three 0.172.0`.
@@ -69,17 +69,27 @@ Aşağıdaki dizin ve dosyalar kaynaktan orijinal yolları ve dosya adlarıyla b
 
 > **Devir bağlamı:** Bu depo yeni bir GitHub deposu olarak paylaşılacak ve ana projeye (`smitelagwar/muhendislik-site`) erişimi olan başka bir yapay zekâ ajanı tarafından entegre edilecektir. Ana proje bu sırada bağımsız ilerlemiş olabileceği için tüm farklar başlangıç commit'ine (`c308961b`) göre burada izlenir; yeni depo adından ve ortamdan bağımsızdır.
 
-- **Ana projeye aktarılacak yeni/değiştirilen ürün dosyaları:** *(Henüz yok — şu an temel taşıma ve hafıza kurulumu tamamlandı; yeni özellik geliştirildikçe buraya satır satır eklenecek.)*
-- **Bilinçli olarak kaldırılan ürün özellikleri / dosyalar:** *(Yok — AI Studio kısıtları nedeniyle hiçbir gerçek sistem özelliği kaldırılmadı.)*
-- **3B varlık kaynakları ve taşınabilirlik:** Mevcut 53 sahne varlığı `c308961b` commit'indeki `public/selvi/` ile byte-byte aynıdır; yeni model/doku eklendiğinde geçici konteyner `/tmp` dizinine bırakılmayacak, depo içinde veya doğrulanmış kalıcı kaynakla belgelenerek taşınacaktır (`K-011`).
+- **Ana projeye aktarılacak yeni/değiştirilen ürün dosyaları (`0.2.0-sahne`):**
+  - `db/migrations/014_selvi_layout_versions.sql` (`selvi_layouts.last_room_id` + `selvi_layout_versions` tablosu; katkısız/geriye uyumlu)
+  - `public/fonts/sahne/*.woff2` (çevrimdışı `Inter Tight Variable` ve `Manrope Variable`)
+  - `src/lib/sanal-tur/{catalog,layout-diff,plan-svg,settings}.ts`
+  - `src/app/sanal-tur/page.tsx`, `src/app/sanal-tur/sahne.module.css`, `src/app/sanal-tur/sahne/*.tsx`
+  - `src/app/sanal-tur/proje/[slug]/{page,proje-client}.tsx`
+  - `src/app/sanal-tur/{interior.tsx,editor-bar.tsx,tour.module.css}` ve `src/app/sanal-tur/canli/studio.tsx` (1 geri link satırı)
+  - `src/app/api/sanal-tur/route.ts` ve `src/app/api/sanal-tur/{surumler,canli-baslat,disa-aktar}/**`
+  - `tests/sanal-tur/sahne.test.ts`
+- **Bilinçli olarak kaldırılan ürün özellikleri / dosyalar:** *(Yok — 16 SHA-256 korumalı dosya, tüm 3B sahne, 1.168 eşya, hesap, Canlı Tur ve `/sanal-tur/katil#davet=...` korundu.)*
+- **3B varlık kaynakları ve taşınabilirlik:** Mevcut 53 sahne varlığı `c308961b` commit'indeki `public/selvi/` ile byte-byte aynıdır; yeni eklenen 4 font dosyası (`public/fonts/sahne/*.woff2`) doğrudan depo içindedir (`K-011`).
 
 ## 6. Ana Projeye Geri Entegrasyon Haritası
 
 ### Geri Taşınacak Dosyalar (Değişiklik Olduğunda)
-- `src/app/sanal-tur/**`
+- `src/app/sanal-tur/**` (not: ana portalın kendi `/` ana sayfasına dokunulmaz; Sahne kataloğu `/sanal-tur` altında çalışır)
 - `src/app/api/sanal-tur/**`
-- `src/lib/canli-tur/**`
-- Yeni değişiklik yapıldıysa: `public/selvi/`, yeni sürümlü `public/selvi-<hash>/`, `db/migrations/`, `scripts/check-selvi-*`, `tests/canli-tur/`
+- `src/lib/sanal-tur/**` ve `src/lib/canli-tur/**`
+- `public/fonts/sahne/**`
+- `db/migrations/014_selvi_layout_versions.sql` (ve yeni geçişler)
+- `tests/sanal-tur/**` (ve değiştiyse `scripts/check-selvi-*`, `tests/canli-tur/`)
 
 ### Ana Projeye Taşınmaması Gereken (AI Studio'ya Özel) Dosyalar
 - `src/lib/aistudio-compat/` ve `tests/aistudio-compat/scene-assets.test.ts`

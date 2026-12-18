@@ -9,9 +9,9 @@ Bu belge projenin yaşayan teknik rehberidir. Hafıza yönetimi için [MASTER.md
 > **Taşınabilirlik ilkesi:** Bu depodaki tüm geliştirmeler depo adından ve AI Studio konteynerindeki geçici dosyalardan bağımsız çalışacak şekilde tasarlanır; AI Studio uyarlamaları `src/lib/aistudio-compat/` altında izole tutulur ve devir ayrıntıları [MIGRATION.md](./MIGRATION.md) içinde izlenir.
 
 - **Mimari kapsam:** Mustafa Selvi 2. normal katı — 6 daire (`D10`–`D15`) + ortak kat holü (`0`), toplam **77 oda başlangıç konumu**.
-- **Normal Tur (`/`, `/sanal-tur`):** Hesapsız 3B gezinti, kat planı, gündüz/akşam ışığı, 28 görselli render galerisi, masaüstü FPS/fare ve mobil dokunmatik kontroller.
-- **3B Düzenleyici:** 1.168 hareketli eşya grubu, görsel kütüphane, yüzey/duvar/zemin hizalama, çakışma denetimi, 90° döndürme, geri al/yinele, hesaba otomatik sürümlü kayıt (`selvi_layouts`) ve `selvi-layout-v1` JSON dışa aktarım.
-- **Canlı Tur (`/sanal-tur/canli`, `/sanal-tur/katil`):** Hesaplı ve davetli çoklu katılımcı oturumları, yönetici kontrollü kamera, WebRTC ses/veri, geçici lazer, Elektrik/Dekorasyon/Şantiye katmanları, kalıcı işaret/çizim/not/bakış kaydı, önce/sonra karşılaştırması, erişim denetimli arşiv ve `canli-tur-v1` JSON içe/dışa aktarım.
+- **Sahne Kataloğu (`/`, `/sanal-tur`):** 3B ön yüklemesiz tam ekran oda görseli, gerçek vektörel kat planı, 28 görselli galeri şeridi, çoklu proje seçici altyapısı, `Düzenlerim` ve `Görüşmelerim` çekmeceleri ile `Ayarlar`.
+- **Normal Tur & 3B Düzenleyici (`/sanal-tur/proje/[slug]`):** Salt okunur `Orijinali gez`, kişisel düzen (`selvi_layouts`), adlandırılmış değişmez sürümler ve kurtarma kopyaları (`selvi_layout_versions`), aynı kamerada `Orijinal ↔ Düzen` karşılaştırma, oda bazlı “Ne değişti?” fark listesi ve `selvi-layout-v1` JSON dışa aktarım.
+- **Canlı Tur (`/sanal-tur/canli`, `/sanal-tur/katil`):** Hazırlık diyaloğu (proje/başlık/başlangıç düzeni/daire/katman seçimi), hesaplı ve davetli çoklu katılımcı oturumları, yönetici kontrollü kamera, WebRTC ses/veri, geçici lazer, Elektrik/Dekorasyon/Şantiye katmanları, kalıcı işaret/çizim/not/bakış kaydı, erişim denetimli arşiv ve `canli-tur-v1` JSON içe/dışa aktarım.
 
 ## 2. Teknoloji Yığını ve Temel Bağımlılıklar
 
@@ -27,16 +27,17 @@ Bu belge projenin yaşayan teknik rehberidir. Hafıza yönetimi için [MASTER.md
 | Yol | Görevi |
 |---|---|
 | `src/app/page.tsx` | Bağımsız AI Studio kök rotası — doğrudan `src/app/sanal-tur/page.tsx` bileşenini açar |
-| `src/app/sanal-tur/` | Ana 3B gezinti (`tour.ts`, `interior.tsx`, `surface.ts`, `shadows.ts`, `contact.ts`), eşya düzenleyici (`editor.ts`, `editor-bar.tsx`, `library.tsx`, `layout-data.ts`, `storage.ts`, `instances.ts`) ve sahne meta verileri (`pieces/mounts/joints/floor/mirrors/contact.json`) |
+| `src/app/sanal-tur/` | Sahne kataloğu (`page.tsx`, `sahne.module.css`, `sahne/*.tsx`), dinamik 3B tur rotası (`proje/[slug]/`), 3B motor (`tour.ts`, `interior.tsx`, `surface.ts`, `shadows.ts`, `contact.ts`), eşya düzenleyici (`editor.ts`, `editor-bar.tsx`, `library.tsx`, `layout-data.ts`, `storage.ts`, `instances.ts`) ve sahne meta verileri (`*.json`) |
 | `src/app/sanal-tur/canli/` | Canlı Tur stüdyosu (`studio.tsx`, `call.tsx`), yüzey seçimi (`hit-test.ts`), 3B işaret katmanı (`annotation-layer.ts`), lazer (`laser.ts`) ve SHA-256 doğrulamalı varlık okuyucu (`assets.ts`) |
 | `src/app/sanal-tur/katil/` | Davet bağlantısı karşılama ve hesaba bağlama ekranı (`page.tsx`) |
+| `src/lib/sanal-tur/` | Proje/oda/galeri kataloğu ve davet doğrulama (`catalog.ts`), vektörel kat planı yolu (`plan-svg.ts`), oda bazlı yerleşim farkı (`layout-diff.ts`), kullanıcı ayarları (`settings.ts`) |
 | `src/lib/canli-tur/` | `canli-tur-v1` Zod şeması (`document.ts`), mekânsal/ilişkisel doğrulama (`validate.ts`), WebRTC taşıma (`transport.ts`), ses (`audio.ts`), sahne manifesti (`selvi-8ee10db5.json`), oda ızgarası (`grid.json`), farklar/çizim/eşya bağları (`differences.ts`, `stroke.ts`, `furniture.ts`) ve sunucu servisi (`server/service.ts`) |
-| `src/app/api/sanal-tur/` | Kişisel yerleşim (`route.ts`) ve Canlı Tur (`canli/[[...path]]/route.ts`) API uçları |
+| `src/app/api/sanal-tur/` | Kişisel yerleşim (`route.ts`), adlandırılmış sürümler (`surumler/`), sunucudan Canlı Tur başlatma (`canli-baslat/`), `selvi-layout-v1` dışa aktarım (`disa-aktar/`) ve Canlı Tur (`canli/[[...path]]/route.ts`) API uçları |
 | `src/components/belge-hesap/`, `src/lib/belge-hesap/`, `src/app/api/belgeler/hesap/[action]/route.ts` | Ortak hesap sağlayıcı, giriş/kayıt/profil diyaloğu, oturum/şifreleme/oran sınırlama servisleri |
 | `src/lib/aistudio-compat/`, `src/app/selvi*/[...file]/route.ts` | Yalnızca AI Studio ortamına özgü PGlite (`local-pg.ts`), platformlar arası SHA-256 doğrulamalı varlık çözücü (`scene-cache.mjs`, `scene-assets.ts`) ve ters proxy/iframe çerez katmanı (`request-context.ts`) |
-| `public/selvi/`, `public/selvi-8ee10db5/` | Doğrudan statik import edilen `rooms.json` ve lisans/kaynak belgeleri (`MODELS.txt`, `LICENSE-2.0.txt`); 52 ikili sahne varlığı AI Studio'da doğrulamalı önbellekten (`SELVI_ASSETS_DIR` / `SELVI_CACHE_DIR` / `os.tmpdir()`) sunulur |
-| `db/migrations/` | `010_belge_hesap.sql`, `012_selvi_layout.sql`, `013_canli_tur.sql` |
-| `scripts/`, `tests/` | Sahne bütünlüğü, editör kuralları, önbellek/çevrimdışı paket ısıtma (`warm-selvi-cache.mjs`), Canlı Tur test takımı (`tests/canli-tur/`) ve uyumluluk/arşiv regresyon testleri (`tests/aistudio-compat/`) |
+| `public/selvi/`, `public/selvi-8ee10db5/`, `public/fonts/sahne/` | Statik import edilen `rooms.json`, lisanslar ve çevrimdışı Sahne variable fontları (`Inter Tight`, `Manrope`); 52 ikili sahne varlığı AI Studio'da doğrulamalı önbellekten sunulur |
+| `db/migrations/` | `010_belge_hesap.sql`, `012_selvi_layout.sql`, `013_canli_tur.sql`, `014_selvi_layout_versions.sql` |
+| `scripts/`, `tests/` | Sahne bütünlüğü, editör kuralları, önbellek ısıtma (`warm-selvi-cache.mjs`), Sahne birim testleri (`tests/sanal-tur/`), Canlı Tur test takımı (`tests/canli-tur/`) ve uyumluluk testleri (`tests/aistudio-compat/`) |
 
 ## 4. 3B Sahne ve Varlık Mimarisi
 

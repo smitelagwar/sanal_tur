@@ -4,6 +4,25 @@ Kullanıcı ve geliştirici açısından anlamlı değişikliklerin kronolojik g
 
 ---
 
+## [0.2.0-sahne] - 2026-12-18
+
+**Sahne V2** tam ekran mimari katalog açılışı, adlandırılmış kişisel düzen sürümleri, gerçek fark/karşılaştırma akışı ve Canlı Tur hazırlık diyaloğu mevcut 3B Sanal Tur sistemine bağlandı. 16 SHA-256 korumalı çekirdek sahne dosyası değiştirilmedi.
+
+### Eklenen
+- **Sahne V2 Açılış & Katalog (`src/app/sanal-tur/sahne/**`, `sahne.module.css`, `src/lib/sanal-tur/*`):** 3B ön yüklemesiz/girişsiz/mikrofonsuz tam ekran oda vitrini, büyük `Mustafa Selvi` tipografisi (çevrimdışı `public/fonts/sahne/*.woff2`), gerçek vektörel kat planı (`plan-svg.ts`), 28 renderlı alt galeri şeridi + büyütme ve çoklu proje arama/dizin yapısı.
+- **Ayrık 3B Tur Rotası (`src/app/sanal-tur/proje/[slug]/`):** Geçersiz slug'larda gerçek “Proje bulunamadı” ekranı; 3B sahne (`Interior`) yalnızca `?mod=orijinal|duzenim|surum` ile dinamik yüklenir.
+- **Sürüm Yönetimi & Yeni API'ler (`db/migrations/014_selvi_layout_versions.sql`, `src/app/api/sanal-tur/{surumler,canli-baslat,disa-aktar}/`):** Adlandırılmış değişmez sürümler (`Sürüm olarak kaydet`), geri yüklemede otomatik kurtarma kopyası + `409` çakışma koruması, oda bazlı “Ne değişti?” fark dökümü (`layout-diff.ts`), sunucudan Canlı Tur başlatma ve `selvi-layout-v1` JSON dışa aktarım.
+- **Ayarlar & Testler (`src/lib/sanal-tur/settings.ts`, `tests/sanal-tur/sahne.test.ts`):** 4 bağlı kullanıcı tercihi (başlangıç ışığı, kontrol ipuçları, son odayı hatırla, galeri-oda eşleşmesi) ve 9 birim testi.
+
+### Değiştirilen
+- `src/app/sanal-tur/editor-bar.tsx` & `interior.tsx`: `original` ve `version` modlarında `storage.ts` `connect()` çağrısı tamamen kapatıldı (`PUT /api/sanal-tur` = 0); aynı kamera açısında salt okunur **Orijinal / Seçilen düzen** karşılaştırması ve 3B içi “Sürüm olarak kaydet” diyaloğu eklendi.
+- `src/app/api/sanal-tur/route.ts`: Geriye uyumlu `lastRoomId`, `updatedAt`, `hasLayout`, `changeCount`, `ephemeralStorage` alanları eklendi.
+- `src/app/sanal-tur/canli/studio.tsx`: Geri dönüş bağlantısı `/sanal-tur?sekme=gorusmelerim` olarak güncellendi.
+- `src/lib/aistudio-compat/local-pg.ts`: `014_selvi_layout_versions.sql` otomatik yüklemesi ve PostgreSQL `TIMESTAMPTZ` wire format uyumu eklendi.
+- `.env.example`: İsteğe bağlı değişkenler yorum satırına alındı.
+
+---
+
 ## [0.1.2-portability-hardening] - 2026-12-18
 
 Bağımsız gerçek Windows PC denetiminde (`smitelagwar/sanal_tur`, commit `d580f4f`) tespit edilen taşınabilirlik, standalone derleme, Windows CRLF ve arşiv koruma iyileştirmeleri. Görsel tasarım ve 3B modeller değiştirilmedi.

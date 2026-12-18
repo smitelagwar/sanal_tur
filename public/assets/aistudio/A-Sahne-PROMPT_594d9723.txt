@@ -1,0 +1,5 @@
+Eklediğim A-Sahne.md ve görselleri temel alarak mevcut Sanal Tur projesine Sahne tasarımını uygula. A-Sahne.html varsa etkileşimleri incelemek için kullan. Tam ekran oda görselini, büyük proje adını, gerçek kat planını ve alttaki galeri şeridini koru.
+
+Açılışta 3B turu başlatma veya giriş isteme. Proje ve oda seçimi, orijinali gezme, kişisel düzenler, canlı tur, görüşme arşivi ve ayarları mevcut sisteme bağla. Prototipteki örnek kayıtları taşıma. Orijinali gezmek kişisel kaydımı değiştirmesin. Davet bağlantılarını ve ana portala geri aktarım uyumunu koru.
+
+Doğrudan uygula. Masaüstü ve mobil önizlemeleri referanslarla karşılaştırıp farkları düzelt. Kritik akışları test et. Sonucu ve doğrulayamadığın önemli noktaları en fazla üç kısa maddeyle bildir.
