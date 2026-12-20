@@ -25,6 +25,18 @@ const event = z.discriminatedUnion("type", [
     world: z.tuple([z.number(), z.number(), z.number()]),
     roomId: z.int(),
     poseSeq: seq,
+    normal: z.tuple([z.number(), z.number(), z.number()]).optional(),
+    surface: z.enum(["wall", "floor", "ceiling", "object"]).optional(),
+    kotCm: z.number().optional(),
+  }),
+  base.extend({
+    type: z.literal("level"),
+    mode: z.enum(["off", "horizontal", "vertical", "cross"]),
+    color: z.enum(["green", "red"]),
+    origin: z.tuple([z.number(), z.number(), z.number()]),
+    yaw: z.number(),
+    floorZ: z.number(),
+    roomId: z.int(),
   }),
   base.extend({ type: z.literal("changed"), revision: seq }),
   base.extend({ type: z.literal("preview"), layout: z.unknown(), layer }),
@@ -55,7 +67,10 @@ export function receiver(
     if (p.sessionId !== sessionId || p.epoch !== epoch) return;
     if (
       sender !== host &&
-      (p.type === "pose" || p.type === "changed" || p.type === "preview")
+      (p.type === "pose" ||
+        p.type === "changed" ||
+        p.type === "preview" ||
+        p.type === "level")
     )
       return;
     const key = sender + ":" + p.type;

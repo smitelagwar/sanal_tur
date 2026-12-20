@@ -29,6 +29,7 @@ export type TourProject = {
   slug: string;
   title: string;
   floorLabel: string;
+  tourFloorLabel?: string;
   unitCountLabel: string;
   sceneVersion: string;
   defaultUnit: number;
@@ -247,6 +248,7 @@ export const MUSTAFA_SELVI_PROJECT: TourProject = {
   slug: "mustafa-selvi",
   title: "Mustafa Selvi",
   floorLabel: "2. Kat",
+  tourFloorLabel: "02. KAT",
   unitCountLabel: "6 Daire",
   sceneVersion: "selvi-8ee10db5",
   defaultUnit: 10,

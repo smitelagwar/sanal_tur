@@ -45,15 +45,20 @@ export async function serveSceneAsset(
   }
 
   const ext = path.extname(file).toLowerCase();
+  const headers: Record<string, string> = {
+    "Content-Type": MIME[ext] ?? "application/octet-stream",
+    "Content-Length": String(resolved.bytes.byteLength),
+    "Cache-Control":
+      folder === "selvi-8ee10db5" && resolved.immutable
+        ? "public, max-age=31536000, immutable"
+        : "public, max-age=0, must-revalidate",
+    "X-Content-Type-Options": "nosniff",
+  };
+  if (resolved.sha) {
+    headers.ETag = `"${resolved.sha}"`;
+  }
   return new Response(new Uint8Array(resolved.bytes), {
     status: 200,
-    headers: {
-      "Content-Type": MIME[ext] ?? "application/octet-stream",
-      "Content-Length": String(resolved.bytes.byteLength),
-      "Cache-Control": resolved.immutable
-        ? "public, max-age=31536000, immutable"
-        : "public, max-age=86400",
-      "X-Content-Type-Options": "nosniff",
-    },
+    headers,
   });
 }

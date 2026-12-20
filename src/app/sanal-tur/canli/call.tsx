@@ -3,7 +3,8 @@ import { LiveRoom, type Peer } from "../../../lib/canli-tur/transport";
 import type { Meeting } from "../../../lib/canli-tur/document";
 import type { Tour } from "../tour";
 import { validLayout } from "../layout-data";
-import { laserLayer } from "./laser";
+import type { LevelLaserState } from "../../../lib/sanal-tur/laser-math";
+import { laserLayer, type ActiveLaserEvent } from "./laser";
 
 type Layer = Meeting["scope"]["layers"][number];
 type Props = {
@@ -18,6 +19,10 @@ type Props = {
   select: (l: Layer) => void;
   refresh: () => void;
   post: (path: string, body: unknown) => Promise<unknown>;
+  levelLaser?: LevelLaserState | null;
+  onRemoteLevel?: (state: LevelLaserState | null) => void;
+  onActiveLaser?: (event: ActiveLaserEvent | null) => void;
+  hostLaserActive?: boolean;
 };
 export function Call(props: Props) {
   const { app, canvas, id, epoch, host } = props;
@@ -37,12 +42,15 @@ export function Call(props: Props) {
       poseSeq = 0,
       localSeq = 0,
       last = "",
+      lastLevel = "",
       lastSent = 0,
       rev = -1,
       preview = "",
       restore = 0;
     const names = new Map<string, string>(),
-      laser = laserLayer(app, canvas);
+      laser = laserLayer(app, canvas, (ev) => {
+        if (active) current.current.onActiveLaser?.(ev);
+      });
     const abort = new AbortController(),
       signal = abort.signal;
     const base = () => ({ v: 1 as const, sessionId: id, epoch, seq: ++seq });
@@ -54,7 +62,7 @@ export function Call(props: Props) {
     function broadcast(force = false) {
       if (!host || !active) return;
       const camera = app.cameraState(),
-        { revision, layer } = current.current;
+        { revision, layer, levelLaser } = current.current;
       const key = JSON.stringify([{ ...camera, seq: 0 }, layer]);
       if (rev !== revision) {
         rev = revision;
@@ -66,6 +74,19 @@ export function Call(props: Props) {
         last = key;
         camera.seq = ++poseSeq;
         wire.send({ ...base(), type: "pose", camera, layer });
+      }
+      const levelPayload = levelLaser ?? {
+        mode: "off" as const,
+        color: "green" as const,
+        origin: [camera.x, camera.y, 1.1] as [number, number, number],
+        yaw: camera.yaw,
+        floorZ: 0,
+        roomId: camera.roomId,
+      };
+      const levelKey = JSON.stringify(levelPayload);
+      if (force || levelKey !== lastLevel) {
+        lastLevel = levelKey;
+        wire.send({ ...base(), type: "level", ...levelPayload });
       }
       const layout = app.editor.livePreview(),
         next = JSON.stringify(layout);
@@ -115,6 +136,20 @@ export function Call(props: Props) {
           );
         if (p.type === "laser")
           laser.show(sender, names.get(sender) ?? "Katılımcı", p, poseSeq);
+        if (p.type === "level" && !host) {
+          c.onRemoteLevel?.(
+            p.mode === "off"
+              ? null
+              : {
+                  mode: p.mode,
+                  color: p.color,
+                  origin: p.origin,
+                  yaw: p.yaw,
+                  floorZ: p.floorZ,
+                  roomId: p.roomId,
+                },
+          );
+        }
         if (p.type === "preview" && !host) {
           const layout = p.layout;
           if (layout === null) {
@@ -183,18 +218,58 @@ export function Call(props: Props) {
       { signal },
     );
     window.addEventListener("online", sync, { signal });
-    if (!host)
-      canvas.addEventListener(
-        "pointerdown",
-        (e) => {
+    let hostDown: { id: number; x: number; y: number } | null = null;
+    canvas.addEventListener(
+      "pointerdown",
+      (e) => {
+        if (!host) {
           if (!poseSeq) return;
           const hit = laser.target(e.clientX, e.clientY, poseSeq);
           if (!hit) return;
           laser.show("self", "Ben", hit, poseSeq);
           wire.send({ ...base(), type: "laser", ...hit });
+          return;
+        }
+        if (current.current.hostLaserActive && e.button === 0) {
+          hostDown = { id: e.pointerId, x: e.clientX, y: e.clientY };
+        }
+      },
+      { signal, capture: host },
+    );
+    if (host) {
+      canvas.addEventListener(
+        "pointerup",
+        (e) => {
+          if (!hostDown || hostDown.id !== e.pointerId) return;
+          const start = hostDown;
+          hostDown = null;
+          if (!current.current.hostLaserActive) return;
+          if (Math.hypot(e.clientX - start.x, e.clientY - start.y) > 6) return;
+          try {
+            if (canvas.hasPointerCapture(e.pointerId)) {
+              canvas.releasePointerCapture(e.pointerId);
+            }
+          } catch {
+            // ignore capture release error
+          }
+          canvas.dispatchEvent(
+            new PointerEvent("lostpointercapture", { pointerId: e.pointerId }),
+          );
+          e.stopImmediatePropagation();
+          e.preventDefault();
+          const hit = laser.target(e.clientX, e.clientY, poseSeq);
+          if (!hit) return;
+          laser.show("self", "Mühendis", hit, poseSeq);
+          wire.send({ ...base(), type: "laser", ...hit });
         },
-        { signal },
+        { signal, capture: true },
       );
+      const clearHostDown = () => {
+        hostDown = null;
+      };
+      canvas.addEventListener("pointercancel", clearHostDown, { signal, capture: true });
+      canvas.addEventListener("lostpointercapture", clearHostDown, { signal, capture: true });
+    }
     void wire
       .connect()
       .then(() => {

@@ -14,11 +14,13 @@ import {
   Images,
   Map as Plan,
   Moon,
+  Radar,
   RotateCcw,
   Sun,
   X,
 } from "lucide-react";
 import type { Room, Pose, Tour } from "./tour";
+import type { SofaEnhancerHandle } from "./sofas";
 import type { Layout } from "./layout-data";
 import { useBelgeAccountOptional } from "@/components/belge-hesap/account-provider";
 import {
@@ -26,6 +28,7 @@ import {
   writeRememberedRoom,
 } from "@/lib/sanal-tur/settings";
 import { EditorBar, type TourMode } from "./editor-bar";
+import { LaserTools } from "./laser-tools";
 import styles from "./tour.module.css";
 
 type Panel = "plan" | "help" | "gallery" | null;
@@ -225,6 +228,7 @@ export default function Interior({
   const [night, setNight] = useState(false);
   const [app, setApp] = useState<Tour | null>(null);
   const [editing, setEditing] = useState(false);
+  const [laserOpen, setLaserOpen] = useState(false);
   const account = useBelgeAccountOptional()!;
   const [grid, setGrid] = useState<Uint8Array>();
   const [locked, setLocked] = useState(false);
@@ -300,6 +304,15 @@ export default function Interior({
         );
         if (abort.signal.aborted) return;
         tour.current = instance;
+        if (
+          first.unit === 0 ||
+          first.label === "WC" ||
+          first.label === "Kiler" ||
+          first.area < 7
+        ) {
+          await instance.go(first);
+          if (abort.signal.aborted) return;
+        }
         if (initialNight && !initialNightApplied.current) {
           initialNightApplied.current = true;
           setNight(instance.toggle());
@@ -314,6 +327,21 @@ export default function Interior({
       tour.current = null;
     };
   }, [first, rooms, initialNight]);
+
+  // Mount ultra-realistic procedural sofas over the low-poly sofa meshes
+  useEffect(() => {
+    if (!app) return;
+    let cancelled = false;
+    let handle: SofaEnhancerHandle | null = null;
+    void import("./sofas").then(({ createSofaEnhancer }) => {
+      if (cancelled) return;
+      handle = createSofaEnhancer(app);
+    });
+    return () => {
+      cancelled = true;
+      handle?.dispose();
+    };
+  }, [app]);
 
   // Load read-only version snapshot in version mode (ZERO writes)
   useEffect(() => {
@@ -513,12 +541,18 @@ export default function Interior({
   const photo = (d: number) =>
     setImage((i) => (i + d + gallery.length) % gallery.length);
 
+  const handleSetEditing = useCallback((next: boolean) => {
+    setEditing(next);
+    if (next) setLaserOpen(false);
+  }, []);
+
   return (
     <div
       className={styles.studio}
       data-ready={!busy && !failed}
       data-locked={locked}
       data-editing={editing}
+      data-laser={laserOpen}
     >
       <canvas
         className={styles.view}
@@ -562,6 +596,26 @@ export default function Interior({
           </div>
         </div>
         <div className={styles.actions}>
+          <button
+            type="button"
+            className={`${styles.laserTrigger} ${laserOpen ? styles.laserTriggerActive : ""}`}
+            aria-label="Lazer & Ölçüm"
+            title="Lazer & Ölçüm"
+            aria-pressed={laserOpen}
+            disabled={busy || failed}
+            onClick={() => {
+              const next = !laserOpen;
+              setLaserOpen(next);
+              if (next) {
+                setEditing(false);
+                tour.current?.editor.enable(false);
+                setHint(false);
+              }
+            }}
+          >
+            <Radar />
+            <span>Lazer &amp; Ölçüm</span>
+          </button>
           <Link prefetch={false} href="/sanal-tur?sekme=gorusmelerim">
             Canlı Tur
           </Link>
@@ -737,7 +791,7 @@ export default function Interior({
           locked={locked}
           editor={app.editor}
           editing={editing}
-          setEditing={setEditing}
+          setEditing={handleSetEditing}
           plan={() => setPanel("plan")}
           mode={activeMode}
           currentRoomId={room.id}
@@ -749,6 +803,17 @@ export default function Interior({
           }}
           onModalChange={setEditorModalOpen}
           appRedraw={appRedraw}
+        />
+      )}
+      {app && canvas.current && (
+        <LaserTools
+          app={app}
+          canvas={canvas.current}
+          room={room}
+          rooms={rooms}
+          open={laserOpen}
+          onClose={() => setLaserOpen(false)}
+          onOpenPlan={showPlan}
         />
       )}
       {!failed && !busy && (

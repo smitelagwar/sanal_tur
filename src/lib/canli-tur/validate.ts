@@ -24,8 +24,40 @@ function unique(values: unknown[]) {
   check(new Set(values).size === values.length, "Yinelenen kimlik");
 }
 const faces = new Map(walls.map((w) => [w.join(","), w]));
+function inRoomXY(x: number, y: number, roomId: number) {
+  if (roomAt(x, y) === roomId) return true;
+  for (const [dx, dy] of [
+    [0.08, 0],
+    [-0.08, 0],
+    [0, 0.08],
+    [0, -0.08],
+  ]) {
+    if (roomAt(x + dx, y + dy) === roomId) return true;
+  }
+  return false;
+}
 function surface(a: Snapshot["annotations"][number]) {
   const { normal, world, faceKey, surface } = a.anchor;
+  if (surface === "floor" || surface === "ceiling") {
+    const expectedNormal = surface === "floor" ? [0, 0, 1] : [0, 0, -1];
+    check(faceKey === surface + "/" + a.roomId, "Geçersiz yüzey");
+    check(
+      normal.every((v, i) => v === expectedNormal[i]),
+      "Geçersiz normal",
+    );
+    const minZ = surface === "floor" ? -0.06 : 1.9;
+    const maxZ = surface === "floor" ? 0.35 : 2.95;
+    for (const point of [world, ...(a.points ?? [])]) {
+      check(
+        point[2] >= minZ &&
+          point[2] <= maxZ &&
+          Math.abs(point[2] - world[2]) <= 0.12,
+        "Yüzey dışında",
+      );
+      check(inRoomXY(point[0], point[1], a.roomId), "Oda dışında");
+    }
+    return;
+  }
   const [key, side] = faceKey.split("/");
   const box = faces.get(key);
   check(

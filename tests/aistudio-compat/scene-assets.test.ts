@@ -104,3 +104,54 @@ test("SELVI_ASSETS_DIR supports completely offline verified asset bundle and rej
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("live /selvi/ override and archived /selvi-8ee10db5/ coexist in isolated caches", async () => {
+  const root = makeTempProject();
+  const cacheDir = path.join(root, "shared-cache");
+  const liveBytes = Buffer.from('{"v":"a99c10d8-beams"}');
+  const liveSha = sha256Hex(liveBytes);
+  mkdirSync(path.join(root, "src/lib/aistudio-compat"), { recursive: true });
+  writeFileSync(
+    path.join(root, "src/lib/aistudio-compat/selvi-live-a99c10d8.json"),
+    JSON.stringify({ "public/selvi/rooms.json": liveSha }),
+  );
+  try {
+    const fetchedUrls: string[] = [];
+    const fakeFetch = async (url: string) => {
+      fetchedUrls.push(url);
+      if (url.includes("a99c10d8")) return new Response(liveBytes, { status: 200 });
+      return new Response(realRoomsBytes, { status: 200 });
+    };
+
+    const liveRes = await resolveSceneAssetBytes("selvi", "rooms.json", {
+      root,
+      env: { SELVI_CACHE_DIR: cacheDir },
+      fetchImpl: fakeFetch,
+    });
+    assert.equal(liveRes.ok, true);
+    assert.deepEqual(liveRes.bytes, liveBytes);
+    assert.equal(liveRes.immutable, false);
+
+    const archivedRes = await resolveSceneAssetBytes("selvi-8ee10db5", "rooms.json", {
+      root,
+      env: { SELVI_CACHE_DIR: cacheDir },
+      fetchImpl: fakeFetch,
+    });
+    assert.equal(archivedRes.ok, true);
+    assert.deepEqual(archivedRes.bytes, realRoomsBytes);
+    assert.equal(archivedRes.immutable, true);
+    assert.equal(fetchedUrls.length, 2);
+
+    // Second read should hit isolated caches with zero network fetches
+    const liveCached = await resolveSceneAssetBytes("selvi", "rooms.json", {
+      root,
+      env: { SELVI_CACHE_DIR: cacheDir },
+      fetchImpl: async () => {
+        throw new Error("expected live cache hit");
+      },
+    });
+    assert.deepEqual(liveCached.bytes, liveBytes);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

@@ -59,9 +59,13 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="tr" className="dark" suppressHydrationWarning>
+    <html
+      lang="tr"
+      className={`dark ${plexSans.variable} ${plexMono.variable}`}
+      suppressHydrationWarning
+    >
       <body
-        className={`${plexSans.variable} ${plexMono.variable} antialiased bg-background text-foreground`}
+        className="antialiased bg-background font-sans text-foreground"
         suppressHydrationWarning
       >
         {children}

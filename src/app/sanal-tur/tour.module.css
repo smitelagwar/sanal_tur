@@ -1282,4 +1282,48 @@
     padding: 5px 8px 5px 10px;
   }
 }
+.studio .laserTrigger {
+  border-radius: 999px;
+  padding: 0 14px;
+  gap: 7px;
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.studio .laserTriggerActive {
+  background: #e9d7ba !important;
+  color: #161b18 !important;
+  font-weight: 600;
+}
+.studio[data-laser="true"] .bar,
+.studio[data-laser="true"] .hint,
+.studio[data-laser="true"] .map,
+.studio[data-laser="true"] .reset,
+.studio[data-laser="true"] .modeBanner,
+.studio[data-laser="true"] .enter {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+.studio[data-laser="true"] .moveZone {
+  pointer-events: none;
+}
+.studio[data-laser="true"] .pad {
+  pointer-events: auto;
+  bottom: calc(136px + env(safe-area-inset-bottom));
+}
+@media (max-width: 640px) {
+  .studio .laserTrigger span {
+    display: none;
+  }
+  .studio .laserTrigger {
+    padding: 0;
+    width: 44px;
+  }
+  .studio .actions a {
+    white-space: nowrap;
+    font-size: 12px;
+    padding: 0 10px;
+  }
+}
 

@@ -20,8 +20,24 @@ import { differences } from "../../../lib/canli-tur/differences";
 import rooms from "../../../../public/selvi-8ee10db5/rooms.json";
 import { Library } from "../library";
 import type { Tour } from "../tour";
-import { hitTest } from "./hit-test";
+import {
+  findPieceAtPoint,
+  LaserEngine,
+  type SurfacePick,
+} from "../laser-engine";
+import {
+  computeElevation,
+  computeMeasurement,
+  formatCm,
+  LEVEL_PRESETS_CM,
+  SURFACE_LABELS,
+  type LevelLaserColor,
+  type LevelLaserMode,
+  type LevelLaserState,
+} from "../../../lib/sanal-tur/laser-math";
+import { anchorFromWorld, hitTest } from "./hit-test";
 import { draw } from "./annotation-layer";
+import type { ActiveLaserEvent } from "./laser";
 import { assetReader } from "./assets";
 import css from "./studio.module.css";
 
@@ -209,6 +225,27 @@ function Workspace({ user, login }: { user?: string; login: () => void }) {
   const [text, setText] = useState(""),
     [editing, setEditing] = useState(false),
     [marking, setMarking] = useState(false);
+  const [hostLaser, setHostLaser] = useState(false);
+  const [activeLaser, setActiveLaser] = useState<ActiveLaserEvent | null>(null);
+  const [levelMode, setLevelMode] = useState<LevelLaserMode>("off");
+  const [levelColor, setLevelColor] = useState<LevelLaserColor>("green");
+  const [levelKotCm, setLevelKotCm] = useState(110);
+  const [levelOriginXY, setLevelOriginXY] = useState<[number, number] | null>(
+    null,
+  );
+  const [levelYaw, setLevelYaw] = useState(0);
+  const [remoteLevel, setRemoteLevel] = useState<LevelLaserState | null>(null);
+  const [computedLevel, setComputedLevel] = useState<LevelLaserState | null>(
+    null,
+  );
+  const [hoverInfo, setHoverInfo] = useState<SurfacePick | null>(null);
+  const [hasPendingDraw, setHasPendingDraw] = useState(false);
+  const laserEngine = useRef<LaserEngine | null>(null);
+  const lastHoverAt = useRef(0);
+  const lastPenPreviewAt = useRef(0);
+  const point = useRef<Mark["anchor"] | null>(null);
+  const pen = useRef<Mark["anchor"][]>([]);
+  const markDown = useRef<{ id: number; x: number; y: number } | null>(null);
   const importId = useRef("");
   const canvas = useRef<HTMLCanvasElement>(null),
     pending = useRef<unknown>(null);
@@ -332,6 +369,7 @@ function Workspace({ user, login }: { user?: string; login: () => void }) {
             setRoom(r.id);
             point.current = null;
             pen.current = [];
+            setHasPendingDraw(false);
           },
           () => {},
           setGrid,
@@ -432,6 +470,7 @@ function Workspace({ user, login }: { user?: string; login: () => void }) {
       if (host && !before)
         void saveRef.current([{ type: "layout.replace", value: next }]);
     });
+    laserEngine.current?.invalidateCache();
     app.redraw();
   }, [app, layout, host, before]);
   useEffect(() => app?.editor.subscribe(selectPiece), [app]);
@@ -448,6 +487,99 @@ function Workspace({ user, login }: { user?: string; login: () => void }) {
     app.redraw();
     return cleanup;
   }, [app, s, room, layer]);
+
+  // Mount LaserEngine inside Canlı Tur for 360° Kot Lazeri and live elevation/distance preview
+  useEffect(() => {
+    if (!app || !canvas.current) return;
+    const engine = new LaserEngine(app, canvas.current);
+    laserEngine.current = engine;
+    return () => {
+      engine.dispose();
+      laserEngine.current = null;
+    };
+  }, [app]);
+
+  // Auto-recenter 360° laser and invalidate mesh cache when walking into another room
+  const prevRoomRef = useRef(room);
+  useEffect(() => {
+    if (prevRoomRef.current !== room && room > 0) {
+      prevRoomRef.current = room;
+      laserEngine.current?.invalidateCache();
+      const target = rooms[room - 1];
+      if (target && levelMode !== "off") {
+        setLevelOriginXY([target.x, target.y]);
+      }
+    }
+  }, [room, levelMode]);
+
+  // Compute and render 360° Kot Lazeri with real floor elevation inside effect
+  useEffect(() => {
+    const engine = laserEngine.current;
+    if (!engine) return;
+    if (live && viewer) {
+      setComputedLevel(remoteLevel);
+      engine.setLevelLaser(remoteLevel);
+      return;
+    }
+    if (levelMode === "off" || !app) {
+      setComputedLevel(null);
+      engine.setLevelLaser(null);
+      return;
+    }
+    const cam = app.cameraState();
+    const ox = levelOriginXY ? levelOriginXY[0] : cam.x;
+    const oy = levelOriginXY ? levelOriginXY[1] : cam.y;
+    const floorZ = engine.sampleFloorZ(ox, oy, 1.0);
+    const nextLevel: LevelLaserState = {
+      mode: levelMode,
+      color: levelColor,
+      origin: [ox, oy, floorZ + levelKotCm / 100],
+      yaw: levelYaw,
+      floorZ,
+      roomId: room,
+    };
+    setComputedLevel(nextLevel);
+    engine.setLevelLaser(nextLevel);
+  }, [
+    app,
+    live,
+    viewer,
+    remoteLevel,
+    levelMode,
+    levelColor,
+    levelKotCm,
+    levelOriginXY,
+    levelYaw,
+    room,
+  ]);
+
+  // Clear hover telemetry and 3D preview when both marking and hostLaser are inactive
+  useEffect(() => {
+    if (!marking && !hostLaser) {
+      setHoverInfo(null);
+      laserEngine.current?.setPreview(null);
+    }
+  }, [marking, hostLaser]);
+
+  // Allow Escape key to cancel an in-progress multi-point mark or freehand stroke
+  useEffect(() => {
+    if (!marking) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) {
+        return;
+      }
+      if (point.current || pen.current.length) {
+        point.current = null;
+        pen.current = [];
+        setHasPendingDraw(false);
+        laserEngine.current?.setPreview(null);
+        msg("İşlem iptal edildi.");
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [marking]);
   async function start(doc: Meeting, copy = false) {
     const result = await api<{ id: string; host?: string }>(
       copy ? "/import" : "",
@@ -510,49 +642,268 @@ function Workspace({ user, login }: { user?: string; login: () => void }) {
     );
     return save(batch, false, true);
   }
-  const point = useRef<Mark["anchor"] | null>(null);
-  const pen = useRef<Mark["anchor"][]>([]);
+  function nextCode(targetLayer: Mark["layer"]) {
+    const prefix = { electrical: "P", decor: "D", site: "S" }[targetLayer] + "-";
+    let index = 1;
+    while (
+      d?.after.annotations.some(
+        (a) => a.code === prefix + String(index).padStart(2, "0"),
+      )
+    )
+      index++;
+    return prefix + String(index).padStart(2, "0");
+  }
+  function pinFromLaser() {
+    if (!writable || !app || !d || !activeLaser) return;
+    const floorZ =
+      laserEngine.current?.sampleFloorZ(
+        activeLaser.world[0],
+        activeLaser.world[1],
+        Math.min(1.1, activeLaser.world[2] + 0.15),
+      ) ?? 0;
+    const kot =
+      activeLaser.kotCm ?? computeElevation(activeLaser.world, floorZ).heightCm;
+    const targetRoom = rooms[activeLaser.roomId - 1];
+    const anchor = anchorFromWorld(
+      activeLaser.world,
+      activeLaser.roomId,
+      undefined,
+      activeLaser.normal,
+    );
+    const markId = crypto.randomUUID();
+    let mark: Mark | undefined;
+
+    if (anchor) {
+      const markText =
+        text.trim() ||
+        `${SURFACE_LABELS[anchor.surface]} · Kot +${formatCm(kot)} cm (${activeLaser.label})`;
+      const pinKind: Mark["kind"] =
+        ["line", "measure", "arrow", "circle", "pen", "furniture"].includes(kind)
+          ? "note"
+          : kind;
+      mark = {
+        id: markId,
+        code: nextCode(layer),
+        layer,
+        kind: pinKind,
+        anchor,
+        roomId: activeLaser.roomId,
+        unit: targetRoom.unit,
+        status: "open",
+        text: markText,
+      };
+    } else if (targetRoom) {
+      const hitPiece = findPieceAtPoint(
+        app,
+        targetRoom.unit,
+        activeLaser.world,
+      );
+      if (hitPiece) {
+        const fAnchor = furnitureAnchor(hitPiece.id, d.after.layout);
+        if (fAnchor) {
+          const fRoomId =
+            roomAt(fAnchor.world[0], fAnchor.world[1]) || activeLaser.roomId;
+          mark = {
+            id: markId,
+            code: "E-" + markId.slice(0, 6),
+            layer,
+            kind: "furniture",
+            anchor: fAnchor,
+            roomId: fRoomId,
+            unit: hitPiece.unit,
+            status: "open",
+            text:
+              text.trim() ||
+              `${hitPiece.label} · Kot +${formatCm(kot)} cm (${activeLaser.label})`,
+          };
+        }
+      }
+    }
+
+    if (!mark) {
+      msg(
+        "Lazer noktası geçerli bir duvar, tavan, zemin veya eşyaya oturtulamadı.",
+      );
+      return;
+    }
+
+    try {
+      validate({
+        ...d,
+        after: { ...d.after, annotations: [...d.after.annotations, mark] },
+      });
+    } catch {
+      msg("Lazer noktası kapsam dışında.");
+      return;
+    }
+    setActiveLaser(null);
+    msg(
+      mark.kind === "furniture"
+        ? "Lazer noktası eşya işareti olarak sabitlendi."
+        : "Lazer noktası kalıcı işaret olarak sabitlendi.",
+    );
+    void save([
+      { type: "annotation.upsert", value: mark },
+      ...(mark.roomId === room ? [place(markId)] : []),
+    ]);
+  }
   function annotate(x: number, y: number, finishPen = false) {
     if (!writable || !marking || !app || !d || !canvas.current) return;
     const { camera, scene } = app.projection();
-    const hit = hitTest(canvas.current, camera, scene, x, y);
+    const hit = hitTest(canvas.current, camera, scene, x, y, room);
     if (!hit) {
-      msg("Görünür bir duvar seçin.");
+      if (finishPen) {
+        pen.current = [];
+        setHasPendingDraw(false);
+        laserEngine.current?.setPreview(null);
+      } else {
+        msg("Görünür bir duvar, tavan veya zemin seçin.");
+      }
       return;
     }
     if (kind === "pen" && !finishPen) {
-      if (pen.current.length && pen.current[0].faceKey !== hit.faceKey) return;
-      if (pen.current.length < 255) pen.current.push(hit);
+      if (pen.current.length) {
+        if (pen.current[0].faceKey !== hit.faceKey) return;
+        const last = pen.current[pen.current.length - 1].world;
+        const step = Math.hypot(
+          hit.world[0] - last[0],
+          hit.world[1] - last[1],
+          hit.world[2] - last[2],
+        );
+        if (step < 0.02 || step > 0.95) return;
+      }
+      if (pen.current.length < 255) {
+        pen.current.push(hit);
+        setHasPendingDraw(true);
+        const now = performance.now();
+        if (pen.current.length >= 2 && now - lastPenPreviewAt.current >= 65) {
+          lastPenPreviewAt.current = now;
+          const floorZ =
+            laserEngine.current?.sampleFloorZ(hit.world[0], hit.world[1], 1.0) ??
+            0;
+          laserEngine.current?.setPreview({
+            pick: {
+              world: hit.world,
+              normal: hit.normal,
+              surface: hit.surface,
+              floorZ,
+              elevationCm: computeElevation(hit.world, floorZ).heightCm,
+              roomId: room,
+              unit: rooms[room - 1].unit,
+              faceKey: hit.faceKey,
+            },
+            color: "#38bdf8",
+            showDropLine: false,
+            penPoints: pen.current.map((p) => p.world),
+          });
+        }
+      }
       return;
     }
     if (kind === "pen" && !pen.current.length) return;
     const multi = ["line", "measure", "arrow", "circle"].includes(kind);
     if (multi && !point.current) {
       point.current = hit;
-      msg("Aynı duvarda ikinci noktayı seçin.");
+      setHasPendingDraw(true);
+      const floorZ =
+        laserEngine.current?.sampleFloorZ(hit.world[0], hit.world[1], 1.0) ?? 0;
+      const elev = computeElevation(hit.world, floorZ);
+      msg(
+        `Aynı yüzeyde (${SURFACE_LABELS[hit.surface]} · ${elev.label}) ikinci noktayı seçin.`,
+      );
       return;
     }
     const anchor = kind === "pen" ? pen.current[0] : (point.current ?? hit);
-    point.current = null;
-    if (anchor.faceKey !== hit.faceKey) {
-      msg("Aynı yüzeyi seçin.");
+
+    if (kind === "pen") {
+      const pts =
+        anchor.faceKey === hit.faceKey
+          ? [...pen.current.map((p) => p.world), hit.world]
+          : pen.current.map((p) => p.world);
+      let strokeLen = 0;
+      for (let i = 1; i < pts.length; i++) {
+        strokeLen += Math.hypot(
+          pts[i][0] - pts[i - 1][0],
+          pts[i][1] - pts[i - 1][1],
+          pts[i][2] - pts[i - 1][2],
+        );
+      }
+      pen.current = [];
+      setHasPendingDraw(false);
+      laserEngine.current?.setPreview(null);
+      if (pts.length < 2 || strokeLen < 0.02) {
+        msg("Çizim çok kısa (< 2 cm). Sürükleyerek çizin.");
+        return;
+      }
+      const floorZ =
+        laserEngine.current?.sampleFloorZ(
+          anchor.world[0],
+          anchor.world[1],
+          1.0,
+        ) ?? 0;
+      const elev = computeElevation(anchor.world, floorZ);
+      const markId = crypto.randomUUID();
+      const mark: Mark = {
+        id: markId,
+        code: nextCode(layer),
+        layer,
+        kind: "pen",
+        anchor,
+        roomId: room,
+        unit: rooms[room - 1].unit,
+        status: "open",
+        text: text.trim() || `${SURFACE_LABELS[anchor.surface]} · ${elev.label}`,
+        points: pts,
+      };
+      try {
+        validate({
+          ...d,
+          after: { ...d.after, annotations: [...d.after.annotations, mark] },
+        });
+      } catch {
+        msg("Yüzey veya kapsam geçersiz.");
+        return;
+      }
+      void save([{ type: "annotation.upsert", value: mark }, place(markId)]);
       return;
     }
-    const id = crypto.randomUUID(),
-      prefix = { electrical: "P", decor: "D", site: "S" }[layer] + "-";
-    let index = 1;
-    while (
-      d.after.annotations.some(
-        (a) => a.code === prefix + String(index).padStart(2, "0"),
-      )
-    )
-      index++;
-    const code = prefix + String(index).padStart(2, "0");
-    const distance = Math.hypot(
-      ...hit.world.map((v, i) => v - anchor.world[i]),
-    );
+
+    if (multi && anchor.faceKey !== hit.faceKey) {
+      msg("Aynı yüzeyi seçin (Esc ile iptal).");
+      return;
+    }
+
+    if (multi) {
+      const span = Math.hypot(
+        hit.world[0] - anchor.world[0],
+        hit.world[1] - anchor.world[1],
+        hit.world[2] - anchor.world[2],
+      );
+      if (span < 0.015) {
+        msg(
+          "İki nokta birbirine çok yakın (< 1,5 cm). Farklı bir ikinci nokta seçin.",
+        );
+        return;
+      }
+    }
+
+    point.current = null;
+    setHasPendingDraw(false);
+    laserEngine.current?.setPreview(null);
+
+    const floorZ =
+      laserEngine.current?.sampleFloorZ(
+        anchor.world[0] + anchor.normal[0] * 0.15,
+        anchor.world[1] + anchor.normal[1] * 0.15,
+        Math.min(1.1, anchor.world[2] + 0.15),
+      ) ?? 0;
+    const markId = crypto.randomUUID();
+    const code = nextCode(layer);
+    const mInfo = computeMeasurement(anchor.world, hit.world, floorZ, true);
+    const elev = computeElevation(anchor.world, floorZ);
+    const custom = text.trim();
     const mark: Mark = {
-      id,
+      id: markId,
       code,
       layer,
       kind,
@@ -562,14 +913,11 @@ function Workspace({ user, login }: { user?: string; login: () => void }) {
       status: "open",
       text:
         kind === "measure"
-          ? "Model ölçüsü " + (distance * 100).toFixed(1) + " cm"
-          : text,
-      points:
-        kind === "pen"
-          ? [...pen.current.map((p) => p.world), hit.world]
-          : multi
-            ? stroke(kind, anchor, hit.world)
-            : undefined,
+          ? custom
+            ? `${custom} · Model ölçüsü ${mInfo.summary} (${mInfo.detail})`
+            : `Model ölçüsü ${mInfo.summary} (${mInfo.detail})`
+          : custom || `${SURFACE_LABELS[anchor.surface]} · ${elev.label}`,
+      points: multi ? stroke(kind, anchor, hit.world) : undefined,
     };
     try {
       validate({
@@ -580,7 +928,7 @@ function Workspace({ user, login }: { user?: string; login: () => void }) {
       msg("Yüzey veya kapsam geçersiz.");
       return;
     }
-    void save([{ type: "annotation.upsert", value: mark }, place(id)]);
+    void save([{ type: "annotation.upsert", value: mark }, place(markId)]);
   }
   return (
     <section>
@@ -777,6 +1125,10 @@ function Workspace({ user, login }: { user?: string; login: () => void }) {
               select={setLayer}
               refresh={() => refreshNow.current()}
               post={api}
+              levelLaser={host ? computedLevel : undefined}
+              onRemoteLevel={setRemoteLevel}
+              onActiveLaser={setActiveLaser}
+              hostLaserActive={host && hostLaser}
             />
           )}
           <p>
@@ -786,7 +1138,23 @@ function Workspace({ user, login }: { user?: string; login: () => void }) {
               : retry
                 ? "Kaydedilmedi"
                 : "Sürüm " + state!.revision}
+            {hoverInfo &&
+              ` · ${hoverInfo.objectLabel ?? SURFACE_LABELS[hoverInfo.surface]} · Kot +${formatCm(hoverInfo.elevationCm)} cm`}
           </p>
+          {writable && activeLaser && (
+            <div role="status">
+              <strong>
+                Aktif lazer ({activeLaser.label} · Kot +
+                {formatCm(activeLaser.kotCm ?? 0)} cm)
+              </strong>{" "}
+              <button type="button" onClick={pinFromLaser}>
+                Lazerden kalıcı işaret sabitle
+              </button>{" "}
+              <button type="button" onClick={() => setActiveLaser(null)}>
+                Gizle
+              </button>
+            </div>
+          )}
           <div className={css.stage}>
             <canvas
               ref={canvas}
@@ -795,32 +1163,121 @@ function Workspace({ user, login }: { user?: string; login: () => void }) {
                 if (kind === "pen" && pen.current.length && e.buttons) {
                   e.stopPropagation();
                   annotate(e.clientX, e.clientY);
+                  return;
+                }
+                if ((marking || hostLaser) && !e.buttons && laserEngine.current) {
+                  const now = performance.now();
+                  if (now - lastHoverAt.current > 90) {
+                    lastHoverAt.current = now;
+                    const pick = laserEngine.current.pickSurface(
+                      e.clientX,
+                      e.clientY,
+                    );
+                    setHoverInfo(pick);
+                    if (pick) {
+                      const anchorPick = point.current
+                        ? {
+                            world: point.current.world,
+                            normal: point.current.normal,
+                            surface: point.current.surface,
+                            floorZ: pick.floorZ,
+                            elevationCm: computeElevation(
+                              point.current.world,
+                              pick.floorZ,
+                            ).heightCm,
+                            roomId: room,
+                            unit: rooms[room - 1].unit,
+                            faceKey: point.current.faceKey,
+                          }
+                        : null;
+                      const isShape =
+                        kind === "line" || kind === "arrow" || kind === "circle";
+                      laserEngine.current.setPreview({
+                        pick,
+                        color: hostLaser ? "#ff4d2e" : "#38bdf8",
+                        showDropLine: true,
+                        measureFrom:
+                          marking && kind === "measure" ? anchorPick : null,
+                        drawFrom: marking && isShape ? anchorPick : null,
+                        drawShape: isShape ? kind : undefined,
+                      });
+                    } else {
+                      laserEngine.current.setPreview(null);
+                    }
+                  }
                 }
               }}
               onPointerUpCapture={(e) => {
                 if (kind === "pen" && pen.current.length) {
                   e.stopPropagation();
                   annotate(e.clientX, e.clientY, true);
-                  pen.current = [];
+                  return;
+                }
+                const down = markDown.current;
+                markDown.current = null;
+                if (
+                  marking &&
+                  writable &&
+                  down &&
+                  down.id === e.pointerId &&
+                  e.button === 0 &&
+                  Math.hypot(e.clientX - down.x, e.clientY - down.y) <= 6
+                ) {
+                  try {
+                    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+                      e.currentTarget.releasePointerCapture(e.pointerId);
+                    }
+                  } catch {
+                    // ignore capture release error
+                  }
+                  e.currentTarget.dispatchEvent(
+                    new PointerEvent("lostpointercapture", {
+                      pointerId: e.pointerId,
+                    }),
+                  );
+                  e.stopPropagation();
+                  e.preventDefault();
+                  annotate(e.clientX, e.clientY);
                 }
               }}
               onPointerCancel={() => {
-                pen.current = [];
+                markDown.current = null;
+                if (pen.current.length) {
+                  pen.current = [];
+                  setHasPendingDraw(false);
+                  laserEngine.current?.setPreview(null);
+                }
+              }}
+              onLostPointerCapture={() => {
+                markDown.current = null;
               }}
               onPointerDownCapture={(e) => {
-                if (marking && writable) {
-                  e.stopPropagation();
-                  e.preventDefault();
+                if (marking && writable && e.button === 0) {
                   if (kind === "pen") {
+                    e.stopPropagation();
+                    e.preventDefault();
                     pen.current = [];
                     e.currentTarget.setPointerCapture(e.pointerId);
+                    const r = e.currentTarget.getBoundingClientRect();
+                    const fps = document.pointerLockElement === e.currentTarget;
+                    annotate(
+                      fps ? r.left + r.width / 2 : e.clientX,
+                      fps ? r.top + r.height / 2 : e.clientY,
+                    );
+                    return;
                   }
-                  const r = e.currentTarget.getBoundingClientRect();
-                  const fps = document.pointerLockElement === e.currentTarget;
-                  annotate(
-                    fps ? r.left + r.width / 2 : e.clientX,
-                    fps ? r.top + r.height / 2 : e.clientY,
-                  );
+                  if (document.pointerLockElement === e.currentTarget) {
+                    e.stopPropagation();
+                    e.preventDefault();
+                    const r = e.currentTarget.getBoundingClientRect();
+                    annotate(r.left + r.width / 2, r.top + r.height / 2);
+                    return;
+                  }
+                  markDown.current = {
+                    id: e.pointerId,
+                    x: e.clientX,
+                    y: e.clientY,
+                  };
                 }
               }}
             />
@@ -904,6 +1361,8 @@ function Workspace({ user, login }: { user?: string; login: () => void }) {
                   setLayer(l);
                   setKind(Object.keys(tools[l])[0] as Mark["kind"]);
                   point.current = null;
+                  pen.current = [];
+                  setHasPendingDraw(false);
                 }}
               >
                 {layers[l]}
@@ -1053,6 +1512,8 @@ function Workspace({ user, login }: { user?: string; login: () => void }) {
                   pen.current = [];
                   setKind(e.target.value as Mark["kind"]);
                   point.current = null;
+                  setHasPendingDraw(false);
+                  laserEngine.current?.setPreview(null);
                 }}
               >
                 {Object.entries({
@@ -1072,21 +1533,176 @@ function Workspace({ user, login }: { user?: string; login: () => void }) {
                 aria-pressed={marking}
                 onClick={() => {
                   setEditing(false);
+                  setHostLaser(false);
                   setMarking(!marking);
                   point.current = null;
+                  pen.current = [];
+                  setHasPendingDraw(false);
+                  laserEngine.current?.setPreview(null);
                 }}
               >
-                Duvar işaretle
+                Yüzey işaretle (Duvar/Tavan/Zemin)
+              </button>
+              <button
+                aria-pressed={hostLaser}
+                onClick={() => {
+                  setEditing(false);
+                  setMarking(false);
+                  setHostLaser(!hostLaser);
+                  point.current = null;
+                  pen.current = [];
+                  setHasPendingDraw(false);
+                }}
+              >
+                Lazer göster
               </button>
               <button
                 aria-pressed={editing}
                 onClick={() => {
                   setMarking(false);
+                  setHostLaser(false);
                   setEditing(!editing);
+                  point.current = null;
+                  pen.current = [];
+                  setHasPendingDraw(false);
                 }}
               >
                 Eşya düzenle
               </button>
+              <div>
+                <strong>360° Kot Lazeri:</strong>{" "}
+                {(
+                  [
+                    ["off", "Kapalı"],
+                    ["horizontal", "Yatay 360°"],
+                    ["vertical", "Dikey 360°"],
+                    ["cross", "Çapraz 360°"],
+                  ] as Array<[LevelLaserMode, string]>
+                ).map(([m, label]) => (
+                  <button
+                    key={m}
+                    type="button"
+                    aria-pressed={levelMode === m}
+                    onClick={() => {
+                      setLevelMode(m);
+                      if (m !== "off" && app) {
+                        const c = app.cameraState();
+                        setLevelOriginXY([c.x, c.y]);
+                        setLevelYaw(c.yaw);
+                      }
+                    }}
+                  >
+                    {label}
+                  </button>
+                ))}{" "}
+                <button
+                  type="button"
+                  onClick={() =>
+                    setLevelColor((c) => (c === "green" ? "red" : "green"))
+                  }
+                >
+                  {levelColor === "green" ? "Yeşil lazer" : "Kırmızı lazer"}
+                </button>{" "}
+                <button
+                  type="button"
+                  aria-label="Canlı tur lazer kotu 5 cm azalt"
+                  onClick={() => {
+                    setLevelKotCm((v) =>
+                      Math.max(0, Math.round((v - 5) * 10) / 10),
+                    );
+                    if (levelMode === "off" && app) {
+                      const c = app.cameraState();
+                      setLevelOriginXY([c.x, c.y]);
+                      setLevelYaw(c.yaw);
+                      setLevelMode("horizontal");
+                    }
+                  }}
+                >
+                  -5 cm
+                </button>{" "}
+                <input
+                  type="range"
+                  min={0}
+                  max={275}
+                  step={1}
+                  value={Math.round(levelKotCm)}
+                  aria-label="Canlı tur 360° lazer kotu"
+                  onChange={(e) => {
+                    const v = Number(e.target.value);
+                    setLevelKotCm(v);
+                    if (levelMode === "off" && app) {
+                      const c = app.cameraState();
+                      setLevelOriginXY([c.x, c.y]);
+                      setLevelYaw(c.yaw);
+                      setLevelMode("horizontal");
+                    }
+                  }}
+                />{" "}
+                <button
+                  type="button"
+                  aria-label="Canlı tur lazer kotu 5 cm artır"
+                  onClick={() => {
+                    setLevelKotCm((v) =>
+                      Math.min(275, Math.round((v + 5) * 10) / 10),
+                    );
+                    if (levelMode === "off" && app) {
+                      const c = app.cameraState();
+                      setLevelOriginXY([c.x, c.y]);
+                      setLevelYaw(c.yaw);
+                      setLevelMode("horizontal");
+                    }
+                  }}
+                >
+                  +5 cm
+                </button>{" "}
+                <span>Kot +{formatCm(levelKotCm)} cm</span>{" "}
+                {LEVEL_PRESETS_CM.map((p) => (
+                  <button
+                    key={p.cm}
+                    type="button"
+                    title={p.desc}
+                    onClick={() => {
+                      setLevelKotCm(p.cm);
+                      if (levelMode === "off" && app) {
+                        const c = app.cameraState();
+                        setLevelOriginXY([c.x, c.y]);
+                        setLevelYaw(c.yaw);
+                        setLevelMode("horizontal");
+                      }
+                    }}
+                  >
+                    {p.label}
+                  </button>
+                ))}{" "}
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!app) return;
+                    const c = app.cameraState();
+                    setLevelOriginXY([c.x, c.y]);
+                    setLevelYaw(c.yaw);
+                    if (levelMode === "off") setLevelMode("horizontal");
+                    msg("360° lazer cihazı mevcut konumunuza kuruldu.");
+                  }}
+                >
+                  Buraya kur
+                </button>{" "}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLevelYaw((y) => y + Math.PI / 2);
+                    if (levelMode === "off" || levelMode === "horizontal") {
+                      if (levelMode === "off" && app) {
+                        const c = app.cameraState();
+                        setLevelOriginXY([c.x, c.y]);
+                      }
+                      setLevelMode("cross");
+                    }
+                  }}
+                >
+                  90° döndür
+                </button>
+              </div>
               {editing && app && (
                 <>
                   <button onClick={app.editor.openLibrary}>Kütüphane</button>
@@ -1206,6 +1822,8 @@ function Workspace({ user, login }: { user?: string; login: () => void }) {
                   onClick={() => {
                     point.current = null;
                     pen.current = [];
+                    setHasPendingDraw(false);
+                    laserEngine.current?.setPreview(null);
                     setMarking(false);
                     msg("");
                   }}
@@ -1215,10 +1833,7 @@ function Workspace({ user, login }: { user?: string; login: () => void }) {
               )}
               <button
                 disabled={
-                  editing ||
-                  !!app?.editor.carrying ||
-                  !!point.current ||
-                  !!pen.current.length
+                  editing || !!app?.editor.carrying || hasPendingDraw
                 }
                 onClick={() => {
                   if (point.current || pen.current.length) {

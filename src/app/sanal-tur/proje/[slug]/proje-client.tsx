@@ -97,7 +97,9 @@ export function ProjeClient({
       initialCompare={compareParam === "1"}
       returnHref={returnHref}
       projectTitle={project.title}
-      projectFloor={project.floorLabel.toLocaleUpperCase("tr-TR")}
+      projectFloor={
+        project.tourFloorLabel ?? project.floorLabel.toLocaleUpperCase("tr-TR")
+      }
     />
   );
 }
