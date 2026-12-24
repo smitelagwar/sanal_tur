@@ -62,6 +62,8 @@ export type SoloCameraPose = {
   unit: number;
 };
 
+export type WallTextScale = "sm" | "md" | "lg";
+
 export type SoloLaserItem = {
   id: string;
   code: string;
@@ -83,6 +85,7 @@ export type SoloLaserItem = {
   elevationCm: number;
   measurement?: MeasurementInfo;
   text: string;
+  textScale?: WallTextScale;
   color: string;
   createdAt: string;
   cameraPose?: SoloCameraPose;
@@ -698,3 +701,239 @@ export function parseSoloStore(raw: string | null): SoloLaserStore {
 export function serializeSoloStore(store: SoloLaserStore): string {
   return JSON.stringify(store);
 }
+
+export function wallTextScaleMultiplier(scale?: WallTextScale): number {
+  if (scale === "sm") return 0.76;
+  if (scale === "lg") return 1.32;
+  return 1;
+}
+
+export type RelocateTarget = {
+  world: Vec3;
+  normal: Vec3;
+  surface: SurfaceKind;
+  floorZ: number;
+  roomId: number;
+  unit: number;
+  roomLabel: string;
+  objectId?: string;
+  objectLabel?: string;
+};
+
+/**
+ * Relocates a pin, wall note, or surface drawing cleanly onto a new surface pick.
+ * Drawings preserve their local 2D shape while re-orienting flush with the target surface normal.
+ */
+export function relocateSoloItem(
+  item: SoloLaserItem,
+  target: RelocateTarget,
+): SoloLaserItem {
+  const elev = computeElevation(target.world, target.floorZ);
+  const nextBase: SoloLaserItem = {
+    ...item,
+    world: target.world,
+    normal: target.normal,
+    surface: target.surface,
+    floorZ: target.floorZ,
+    elevationCm: elev.heightCm,
+    roomId: target.roomId,
+    unit: target.unit,
+    roomLabel: target.roomLabel,
+    objectId: target.objectId,
+    objectLabel: target.objectLabel,
+  };
+
+  if (item.kind === "draw" && item.points && item.points.length >= 2) {
+    let cx = 0;
+    let cy = 0;
+    let cz = 0;
+    for (const p of item.points) {
+      cx += p[0];
+      cy += p[1];
+      cz += p[2];
+    }
+    const centroid: Vec3 = [
+      cx / item.points.length,
+      cy / item.points.length,
+      cz / item.points.length,
+    ];
+    const oldBasis = basisForNormal(item.normal);
+    const newBasis = basisForNormal(target.normal);
+    const movedPoints: Vec3[] = item.points.map((p) => {
+      const rel = sub3(p, centroid);
+      const du = dot3(rel, oldBasis.u);
+      const dv = dot3(rel, oldBasis.v);
+      return add3(
+        target.world,
+        add3(scale3(newBasis.u, du), scale3(newBasis.v, dv)),
+      );
+    });
+    return {
+      ...nextBase,
+      world: movedPoints[0],
+      points: movedPoints,
+    };
+  }
+
+  return nextBase;
+}
+
+/**
+ * Computes minimum distance from a 3D ray (origin + t * dir, t >= 0) to a point,
+ * returning both the perpendicular distance and forward ray distance `t`.
+ */
+export function rayDistanceToPoint(
+  origin: Vec3,
+  dir: Vec3,
+  point: Vec3,
+): { dist: number; t: number } {
+  const rel = sub3(point, origin);
+  const t = Math.max(0, dot3(rel, dir));
+  const closest = add3(origin, scale3(dir, t));
+  return { dist: dist3(closest, point), t };
+}
+
+/**
+ * Computes minimum distance from a 3D ray (origin + t * dir, t >= 0) to segment AB.
+ */
+export function rayDistanceToSegment(
+  origin: Vec3,
+  dir: Vec3,
+  a: Vec3,
+  b: Vec3,
+): { dist: number; t: number } {
+  const seg = sub3(b, a);
+  const w0 = sub3(origin, a);
+  const aDot = dot3(dir, dir);
+  const bDot = dot3(dir, seg);
+  const cDot = dot3(seg, seg);
+  const dDot = dot3(dir, w0);
+  const eDot = dot3(seg, w0);
+  const denom = aDot * cDot - bDot * bDot;
+
+  let sc: number;
+  let tc: number;
+
+  if (cDot < 1e-10) {
+    return rayDistanceToPoint(origin, dir, a);
+  }
+  if (denom < 1e-8) {
+    tc = Math.max(0, Math.min(1, eDot / cDot));
+    sc = Math.max(0, (bDot * tc - dDot) / aDot);
+  } else {
+    sc = (bDot * eDot - cDot * dDot) / denom;
+    tc = (aDot * eDot - bDot * dDot) / denom;
+    if (sc < 0) {
+      sc = 0;
+      tc = Math.max(0, Math.min(1, eDot / cDot));
+    }
+    if (tc < 0) {
+      tc = 0;
+      sc = Math.max(0, -dDot / aDot);
+    } else if (tc > 1) {
+      tc = 1;
+      sc = Math.max(0, (bDot - dDot) / aDot);
+    }
+  }
+
+  const pRay = add3(origin, scale3(dir, sc));
+  const pSeg = add3(a, scale3(seg, tc));
+  return { dist: dist3(pRay, pSeg), t: sc };
+}
+
+/**
+ * Finds the closest visible SoloLaserItem hit by a camera ray within a forgiving angular tolerance,
+ * optionally rejecting items hidden behind a closer architectural surface (`maxRayDist`).
+ */
+export function pickItemAlongRay(
+  items: SoloLaserItem[],
+  activeUnit: number,
+  origin: Vec3,
+  rawDir: Vec3,
+  maxRayDist = Infinity,
+): { id: string; t: number } | null {
+  const dir = normalize3(rawDir);
+  let bestId: string | null = null;
+  let bestScore = Infinity;
+  let bestT = Infinity;
+
+  for (const item of items) {
+    if (item.unit !== activeUnit) continue;
+
+    let hitDist = Infinity;
+    let hitT = Infinity;
+    let radiusFactor = 0.036;
+    let minRadius = 0.085;
+
+    if (item.kind === "draw" && item.points && item.points.length >= 2) {
+      minRadius = 0.075;
+      radiusFactor = 0.03;
+      for (let i = 1; i < item.points.length; i++) {
+        const res = rayDistanceToSegment(origin, dir, item.points[i - 1], item.points[i]);
+        if (res.dist < hitDist) {
+          hitDist = res.dist;
+          hitT = res.t;
+        }
+      }
+    } else if (item.kind === "measure" && item.points && item.points.length >= 2) {
+      minRadius = 0.095;
+      radiusFactor = 0.036;
+      const segRes = rayDistanceToSegment(
+        origin,
+        dir,
+        item.points[0],
+        item.points[item.points.length - 1],
+      );
+      hitDist = segRes.dist;
+      hitT = segRes.t;
+      const midPt: Vec3 = [
+        item.world[0] + item.normal[0] * 0.16,
+        item.world[1] + item.normal[1] * 0.16,
+        Math.min(2.72, item.world[2] + item.normal[2] * 0.16 + 0.08),
+      ];
+      const midRes = rayDistanceToPoint(origin, dir, midPt);
+      if (midRes.dist < hitDist) {
+        hitDist = midRes.dist;
+        hitT = midRes.t;
+      }
+    } else if (item.text.trim().length > 0) {
+      const scaleMul = wallTextScaleMultiplier(item.textScale);
+      minRadius = 0.16 * scaleMul;
+      radiusFactor = 0.055 * scaleMul;
+      const res = rayDistanceToPoint(origin, dir, item.world);
+      hitDist = res.dist;
+      hitT = res.t;
+    } else {
+      const res = rayDistanceToPoint(origin, dir, item.world);
+      hitDist = res.dist;
+      hitT = res.t;
+    }
+
+    if (hitT < 0.05 || hitT > maxRayDist + 0.22) continue;
+    const tol = Math.max(minRadius, hitT * radiusFactor);
+    if (hitDist <= tol) {
+      // Score normalizes perpendicular error by tolerance so direct hits beat grazing ones
+      const score = hitDist / tol + hitT * 0.002;
+      if (score < bestScore) {
+        bestScore = score;
+        bestId = item.id;
+        bestT = hitT;
+      }
+    }
+  }
+
+  return bestId ? { id: bestId, t: bestT } : null;
+}
+
+export function pushUndoSnapshot<T>(
+  stack: T[],
+  snapshot: T,
+  maxDepth = 30,
+): T[] {
+  const next = [...stack, snapshot];
+  if (next.length > maxDepth) {
+    next.splice(0, next.length - maxDepth);
+  }
+  return next;
+}
+

@@ -9,17 +9,27 @@ function Join() {
   const account = useBelgeAccountOptional()!;
   const [message, setMessage] = useState("Davet kontrol ediliyor…");
   useEffect(() => {
+    let cancelled = false;
+    const setMsgAsync = (text: string) => {
+      queueMicrotask(() => {
+        if (!cancelled) setMessage(text);
+      });
+    };
     const invite = new URLSearchParams(location.hash.slice(1)).get("davet");
     history.replaceState(null, "", location.pathname);
     if (invite) sessionStorage.setItem("tour-invite", invite);
     const token = sessionStorage.getItem("tour-invite");
     if (!token) {
-      setMessage("Davet bulunamadı.");
-      return;
+      setMsgAsync("Davet bulunamadı.");
+      return () => {
+        cancelled = true;
+      };
     }
     if (!account.user) {
-      setMessage("Davet için giriş yapın veya kayıt olun.");
-      return;
+      setMsgAsync("Davet için giriş yapın veya kayıt olun.");
+      return () => {
+        cancelled = true;
+      };
     }
     const abort = new AbortController();
     fetch("/api/sanal-tur/canli/join", {
@@ -35,10 +45,13 @@ function Join() {
         location.replace("/sanal-tur/canli?id=" + encodeURIComponent(id));
       })
       .catch(() => {
-        if (!abort.signal.aborted)
+        if (!abort.signal.aborted && !cancelled)
           setMessage("Davet açılamadı. Hesabı veya bağlantıyı kontrol edin.");
       });
-    return () => abort.abort();
+    return () => {
+      cancelled = true;
+      abort.abort();
+    };
   }, [account.user]);
   return (
     <main className="p-10">

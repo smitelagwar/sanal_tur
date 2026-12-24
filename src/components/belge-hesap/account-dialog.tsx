@@ -36,6 +36,8 @@ export function BelgeAccountDialog({ open, onOpenChange }: Props) {
   const [success, setSuccess] = useState("");
   const [users, setUsers] = useState<ListedUser[]>([]);
   const [temporaryPassword, setTemporaryPassword] = useState("");
+  const [confirmRemoveId, setConfirmRemoveId] = useState<string | null>(null);
+  const [confirmDiscardClose, setConfirmDiscardClose] = useState(false);
   const authenticated = account?.status === "authenticated";
   const username = account?.user?.username ?? "";
 
@@ -106,7 +108,7 @@ export function BelgeAccountDialog({ open, onOpenChange }: Props) {
     });
   };
   const adminRemove = async (userId: string) => {
-    if (!window.confirm("Bu kullanıcı hesabı kalıcı olarak silinsin mi?")) return;
+    setConfirmRemoveId(null);
     await perform(async () => {
       await accountApi("yonetim-hesap", "DELETE", { userId });
       const data = await accountApi("kullanicilar", "GET");
@@ -115,11 +117,25 @@ export function BelgeAccountDialog({ open, onOpenChange }: Props) {
       setSuccess("Kullanıcı silindi.");
     });
   };
-  const back = () => { setProfileDirty(false); setPage("overview"); setError(""); setSuccess(""); setTemporaryPassword(""); };
+  const back = () => {
+    setProfileDirty(false);
+    setConfirmDiscardClose(false);
+    setConfirmRemoveId(null);
+    setPage("overview");
+    setError("");
+    setSuccess("");
+    setTemporaryPassword("");
+  };
   const closeDialog = (nextOpen: boolean) => {
-    if (!nextOpen && page === "profile" && profileDirty &&
-        !window.confirm("Kaydedilmemiş bilgiler silinsin mi?")) return;
-    if (!nextOpen) setProfileDirty(false);
+    if (!nextOpen && page === "profile" && profileDirty) {
+      setConfirmDiscardClose(true);
+      return;
+    }
+    if (!nextOpen) {
+      setProfileDirty(false);
+      setConfirmDiscardClose(false);
+      setConfirmRemoveId(null);
+    }
     onOpenChange(nextOpen);
   };
 
@@ -196,12 +212,25 @@ export function BelgeAccountDialog({ open, onOpenChange }: Props) {
                 onClick={() => setPage("delete")}>Hesabımı sil</button>
             </div>
           ) : page === "profile" ? (
-            <BelgeAccountProfileForm
-              key={account?.user?.id ?? "guest"}
-              userId={account?.user?.id ?? ""}
-              onBack={back}
-              onDirtyChange={setProfileDirty}
-            />
+            <>
+              {confirmDiscardClose ? (
+                <div role="alert" className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-xs">
+                  <span>Kaydedilmemiş bilgiler silinsin mi?</span>
+                  <div className="flex gap-2">
+                    <button type="button" onClick={() => setConfirmDiscardClose(false)}
+                      className="min-h-8 rounded-lg border border-border px-2.5 font-semibold">Vazgeç</button>
+                    <button type="button" onClick={() => { setConfirmDiscardClose(false); setProfileDirty(false); onOpenChange(false); }}
+                      className="min-h-8 rounded-lg bg-rose-500 px-2.5 font-semibold text-white">Kapat</button>
+                  </div>
+                </div>
+              ) : null}
+              <BelgeAccountProfileForm
+                key={account?.user?.id ?? "guest"}
+                userId={account?.user?.id ?? ""}
+                onBack={back}
+                onDirtyChange={setProfileDirty}
+              />
+            </>
           ) : page === "password" ? (
             <form className="mt-5 space-y-3" onSubmit={(event) => void changePassword(event)}>
               <label className="block space-y-1 text-sm">Mevcut şifre
@@ -240,11 +269,20 @@ export function BelgeAccountDialog({ open, onOpenChange }: Props) {
                     <p className="font-semibold">{user.username} <span className="text-xs text-muted-foreground">{user.role}</span></p>
                     <p className="text-xs text-muted-foreground">{user.createdAt.slice(0, 10)}</p>
                     {user.role !== "admin" ? (
-                      <div className="mt-2 flex gap-2">
+                      <div className="mt-2 flex flex-wrap gap-2">
                         <button type="button" disabled={busy} onClick={() => void adminReset(user.id)}
                           className="min-h-10 rounded-lg border border-border px-3 text-xs">Şifre sıfırla</button>
-                        <button type="button" disabled={busy} onClick={() => void adminRemove(user.id)}
-                          className="min-h-10 rounded-lg border border-rose-500/50 px-3 text-xs text-rose-600">Sil</button>
+                        {confirmRemoveId === user.id ? (
+                          <>
+                            <button type="button" disabled={busy} onClick={() => void adminRemove(user.id)}
+                              className="min-h-10 rounded-lg bg-rose-600 px-3 text-xs font-semibold text-white">Kalıcı sil</button>
+                            <button type="button" disabled={busy} onClick={() => setConfirmRemoveId(null)}
+                              className="min-h-10 rounded-lg border border-border px-3 text-xs">Vazgeç</button>
+                          </>
+                        ) : (
+                          <button type="button" disabled={busy} onClick={() => setConfirmRemoveId(user.id)}
+                            className="min-h-10 rounded-lg border border-rose-500/50 px-3 text-xs text-rose-600">Sil</button>
+                        )}
                       </div>
                     ) : null}
                   </div>

@@ -1,32 +1,54 @@
 # STATUS.md — Anlık Proje Durumu
 
-- **Son güncelleme:** 2026-12-20
-- **Mevcut aşama:** **3B Lazer Metre + 360° Kot Lazeri + Çok Yüzeyli Çizim/İşaretleme + Lazerden Tek Tıkla Sabitleme Tamamlandı** + Ultra Gerçekçi 36 Koltuk + Sahne V2 + Alçıpansız/Kirişleri Açık Normal Tur (`a99c10d8`)
+- **Son güncelleme:** 2026-12-24
+- **Mevcut aşama:** **Varsayılan House Flipper FPS/FPV Çalışma Alanı (Duvarda Canlı Kenar Mesafesi & Yerden Yükseklik Kılavuzları, İlk Tıkta Kesintisiz `?mod=orijinal → Düzenim` Geçişi, Sıcak Işıklı Üzerine Gelme Vurgusu + Doğrudan `Q/R` Yerinde Döndürme, `E/C/Del/0/B/Tab` Kısayolları + Tekleşik `1–5` Alt Çubuk + Ayrı Mobil Dokunmatik Çubuk)** + Otomatik Metraj Özeti + Özel Ölçülü Dolap & Cihaz Deneme + Sade 3B Lazer/İşaretleme + Ultra Gerçekçi 36 Koltuk + Sahne V2 + Alçıpansız/Kirişleri Açık Normal Tur (`a99c10d8`)
 - **Kaynak temel:** `smitelagwar/muhendislik-site` (`a99c10d854cc` normal tur / `c308961b` Canlı Tur arşivi `selvi-8ee10db5`)
 
 ## Aktif Görev
 
-- Yok — Tekil 3B Tur ve Canlı Tur için 360° Kot Lazeri, 3B lazer mesafe ölçer, yerden yükseklik (kot) ölçümü, duvar/tavan/zemin/eşya hata notları + çizim araçları ve lazerden tek tıkla kalıcı işaret sabitleme tamamlandı; kullanıcıdan yeni özellik veya ince ayar talebi bekleniyor.
+- Yok — Dolap & Cihaz kataloğundaki tüm 23 model için 3/4 izometrik 3B görsel önizleme, yerleştirmeden önce canlı yarı saydam 3B hayalet önizleme + akıllı köşe/duvar hizalama, mobilde çift alt çubuksuz temiz panel yapısı ve yerleştirilen tüm dolap/cihazların normal modda (masaüstünde `1 Taşı / 2 Kopyala / 3 Sil`, `E/Q/R/C/O/Del/Ctrl+Z`; mobilde dokun-incele paneli) daire eşyalarıyla birebir aynı kontrollerle yönetilmesi tamamlandı. Tüm birim testleri (`58/58` + `7/7 + 35/35`) ve masaüstü (`1440×900`) + mobil (`390×844`) canlı Chromium doğrulamaları 0 konsol hatasıyla geçti.
 
 ## Son Tamamlanan Önemli İşler
 
-1. **3B Lazer Metre, 360° Kot Lazeri, Çok Yüzeyli Çizim/Not ve Tek Tıkla Sabitleme (Tekil 3B Tur + Canlı Tur):**
-   - **360° Kot Lazeri (`Yatay 360°`, `Dikey 360°`, `Çapraz 360°`):** Gerçek oda duvar/kolon/kiriş/perde/mobilya geometrisine ışın izleyen (tek çizim çağrılı toplu hacimsel lazer ışını), tıklayarak veya kaydırıcı/`±5 cm`/hazır şantiye kotlarıyla (`+30`, `+110`, `+150`, `+210`, `+245 cm`) ayarlanan yeşil/kırmızı 360° lazer düzlemi ve duvar kot etiketleri (`360° +110,0 cm`); Canlı Turda sunucudan katılımcılara canlı senkronize (`level` paketi).
-   - **3B Lazer Mesafe Ölçer (`Mesafe Ölç`) & Yerden Yükseklik (`Yükseklik / Kot`):** Aynı duvar veya herhangi iki 3B nokta arası canlı önizlemeli toplam/yatay/Δkot ölçümü (`Ö-01`) ve her yüzey/eşyadan döşemeye dikey şakül çizgili `+XXX,X cm` kot pini (`KOT-01`).
-   - **Duvar / Tavan / Zemin / Eşya İşaretleme, Hata Notu & Çizim:** Kategorize saha/hata notları (`Hatalı`, `Eksik`, `Tamir`, `Kontrol`, `Priz / Hat`, `Not`) ve yüzey çizimleri (`Çizgi`, `Ok`, `Kutu`, `Daire`, `Kalem`), 1.168 eşya grubu otomatik tanıma, açılır `Kayıtlar` listesi (odaya git, yerinde düzenle, `Açık`/`Tamamlandı`, sil, JSON dışa aktar, `localStorage` kalıcılığı).
-   - **Canlı Lazer Gösterici + Tek Tıkla `"Lazerden sabitle"`:** Hem tekil turda hem Canlı Turda anlık lazer noktasını (yüzey + `Kot +XX,X cm`) tek tıkla numaralı kalıcı işarete dönüştürme; `validate.ts` ve `stroke.ts` içine tavan/zemin doğrulama ve çizim desteği eklendi, 16 korumalı Canlı Tur dosyası dokunulmadan korundu.
-2. **Ultra Gerçekçi Koltuk Yükseltmesi (36/36 Koltuk, `D10`–`D15`):** Salon ve Oturma odası kanepeleri parametrik geometri, 3B biye, çakışmasız kırlentler, şal ve PBR bukle/kadife/kaşmir shader ile yenilendi.
-3. **Alçıpansız/Kirişleri Açık Normal Tur Eşitlemesi (`a99c10d8`) & Sahne V2 (`/`, `/sanal-tur`):** Çift izole önbellek, 22 ıslak hacim clip-in tavanı, 3B ön yüklemesiz Sahne açılışı, kat planı, 28 renderlı galeri ve `014_selvi_layout_versions.sql` sürüm yönetimi.
+1. **Görsel Dolap & Cihaz Kataloğu, Canlı 3B Hayalet Yerleştirme ve Tekleşik Oyun Kontrolleri (`cabinet-preview.ts`, `cabinet-thumb.tsx`, `cabinet-interaction.ts`, `cabinet-bridge.ts`, `cabinet-engine.ts`, `cabinet-tools.tsx`, `cabinet-tools.module.css`, `fps-builder-engine.ts`, `editor-bar.tsx`, `fps-workspace.ts`, `interior.tsx`):**
+   - Tüm 23 Türk standardı dolap/buzdolabı/beyaz eşya modeli için `computeCabinetPlan` geometrisinden canlı 3/4 izometrik SVG ürün önizlemesi (`CabinetThumb`) üretildi; katalog kartları, hayalet yerleştirme çubuğu, seçili inceleme başlığı ve liste çekmecesinde renk/kapak değişimine anlık tepki veriyor.
+   - Model seçildiğinde zorunlu FPS kilidine sokmak yerine görünür oda duvarında canlı yarı saydam 3B hayalet önizleme (`updateGhost`), köşeye gömülmeyi önleyen akıllı duvar hizalama (`computeSmartWallClamp`) ve ince `İptal · 90° · Yerleştir` çubuğu eklendi; mobilde `Dolap` açıkken alt `mobile-touch-dock` gizlenerek çift çubuk çakışması kaldırıldı ve mobil kaydırıcı taşmaları giderildi.
+   - `CabinetBridge` ve birleşik `HoverHit` (`piece | cabinet`) ışın hedefleyicisiyle yerleştirilen tüm dolap/cihazlar `Dolap` paneli kapalıyken bile diğer eşyalar gibi parlar ve doğrudan `E` (Taşı), `Q/R` (90° Döndür), `C` (Kopyala), `O` (Ölçü/Renk), `Del`/`3 Sil` + `Ctrl+Z`/`Geri al` ve mobilde dokun-incele alt paneliyle yönetilir.
+2. **Duvarda Taşıma ve İnceleme Sırasında Canlı Kenar Uzaklığı ve Yerden Yükseklik Ölçümü (`fps-builder.ts`, `fps-builder-engine.ts`, `editor-bar.tsx`, `fps-builder.module.css`):**
+   - `computeWallMountMetrics` ve `formatWallMountSummary` eklendi: duvara monte tüm öğeler için bakan kişinin perspektifine göre yakın duvar kenarına mesafe (`Sol` / `Sağ`, kolon/dik duvar/köşe/kapı-pencere boşluğu dahil, menzil içindeyse karşı kenar da görünür ve ±2 cm içinde ortalandığında vurgulanır) ve yerden yükseklik (`Yerden ... cm`, 20 cm altı kompakt priz/anahtarlarda ek `(aks ... cm)`) hesaplanır.
+   - `fps-builder-engine.ts` içine duvar düzleminde dikey yerleşim çerçevesi, uç çizgili yatay kenar lazer(ler)i (nane-camgöbeği), dikey yerden yükseklik lazeri + eşyanın hemen altında asılı yüksek kontrastlı sıcak altın `↑ ... cm` etiketi, tek kare gecikmeyi sıfırlayan `preSyncMesh.onBeforeRender` senkronizasyonu ve duvar çakışmasında (`invalid = true`) kırmızı çerçeve ile canlı cm değerlerini hareket eden öğede kilitleyen `outline` takibi eklendi.
+   - Masaüstü (`fps-target-readout`, `fps-wall-metrics`, `fps-context-metrics`) ve mobil (`mobile-inspect-wall-metrics`, `mobile-wall-metrics`) HUD satırları eklendi; mobilde taşmasız ayrı satır yerleşimi ve çakışma uyarısı yanında canlı cm görünürlüğü sağlandı.
+2. **Masaüstü FPS/FPV İlk Tık & Asenkron İşlem Güvenilirlik Düzeltmesi (`editor-bar.tsx`, `library.tsx`, `fps-builder-engine.ts`, `fps-builder.ts`, `fps-workspace.ts`, `interior.tsx`):**
+   - Ana sayfadan varsayılan `?mod=orijinal` ile girildiğinde ilk `Sol Tık`, `E`, `Q/R`, `C`, `Del`, `0` veya katalogdan eşya ekleme işleminin `mode: "original" → "personal"` geçişindeki `editor.enable(false)` + `editor.load()` yüzünden anında silinmesi (`H-015`), eylemleri yükleme bitimine kuyruklayan `runEditableAction` / `flushPendingAction` ve senkron `liveViewRef` yapısıyla kökünden giderildi (`?mod=orijinal` salt okunur `PUT=0` kuralı korundu).
+   - Başka daireden gelen asenkron `editor.add()` (katalog seçimi, `C` kopyala, `2 Kopyala`) yüklenirken editörün erken kapanıp eklemeyi iptal etmesi `addingCountRef` + `startAdd` + `shouldEnableDirectDragEditor(..., pendingAction)` korumasıyla çözüldü.
+   - `canPieceRotateInPlace` yalnızca `floor`/`rug`/`surface` öğeleri için `true` dönecek şekilde düzeltildi; duvar öğeleri (`Anahtar`, `Priz`, `Tablo`, `Kombi`) artık yerinde dönmeyen `[Q/R] Döndür` ipucunu yanlış göstermiyor.
+   - `Tab` tuşunun arama kutusu odaklıyken de kataloğu kapatması (`allowTabCloseCatalog`), `?mod=orijinal` içinden `B` tuşuyla doğrudan `Düzenim`e geçilmesi, `Del`/`Ctrl+Z` sonrası `invalidateHover()` ile ışığın anında güncellenmesi ve `tour.ts` bastırılırken `releaseCaptureSafe` çağrısı eklendi.
+2. **Mobil Dokunmatik Deneyim Yenilemesi (`fps-workspace.ts`, `fps-builder-engine.ts`, `editor-bar.tsx`, `fps-builder.module.css`, `library.tsx`, `interior.tsx`, `tour.module.css`):**
+   - `.moveZone` dokunma hırsızlığı (`pointer-events: auto` → `none`) ve boşta dolaşırken yanlışlıkla eşya sürükleme sorunu giderildi; ekranda parmak kaydırmak daima kamerayı çevirir, kısa dokunuş (`≤ 12 px`, `≤ 450 ms`) sol yarı dahil her eşyayı sıcak şampanya-altın Fresnel ışığıyla aydınlatıp başparmak hizasında tekil alt paneli açar (`mobile-touch-dock` ile asla üst üste binmez).
+   - **İnceleme paneli** (`Taşı`, yerinde çakışma kontrollü `90°`, `Kopyala`, `Sil`, gerekirse `İlk konuma al`) ve **Taşıma paneli** (`İptal`, `Yakın` `−35 cm`, `Uzak` `+35 cm`, `90°`, `Yerleştir` + varsa `Zemine al / Tekli-Takım / Kombi karşıya`) eklendi; taşıma sırasında üst-sağ araç çubuğu gizlenerek üstten yerleşim önizlemesiyle çakışma önlendi.
+   - Katalog mobilde gerçek alt çekmeceye (`border-radius: 20px 20px 0 0` + tutamaç), sanal klavyeyi açmayan arama kutusuna ve tek satır yatay kaydırılabilir kategori sekmelerine geçirildi; yürüme çubuğu (`.pad`) alt paneller açıkken otomatik yukarı kalkar (`+38/+58 px` boşluk), katalog/kat planı/metraj açılınca gizlenir; mobil üst çubuğa kompakt `Önce/Sonra` karşılaştırma düğmesi eklendi.
+2. **Varsayılan House Flipper FPS/FPV Çalışma Alanı ve Işıklı Eşya Etkileşimi (`fps-workspace.ts`, `fps-builder.ts`, `fps-builder-engine.ts`, `fps-builder.module.css`, `editor-bar.tsx`, `interior.tsx`, `laser-tools.tsx`, `cabinet-tools.tsx`):**
+   - Masaüstünde sayfa açıldığında doğrudan FPS/FPV çalışma alanı hazırdır (`1 Taşı · 2 Kopyala · 3 Sil · 4 Ölçüm · 5 Dolap | Tab Katalog · J Metraj`, `M` plan, `H` yardım, `L` 360° kot lazeri, `[`/`]` kot yüksekliği); ayrı bir düzenleme ekranına girmeden (`?mod=orijinal` dahil) herhangi bir eşyanın üzerine gelindiğinde eşya **yumuşak sıcak şampanya-altın Fresnel kenar ışığı** (`ShaderMaterial`) + **radyal zemin ışık havuzu** + ince köşe kılavuzlarıyla aydınlanır ve canlı boyut, en yakın duvar mesafesi (`Duvara 100 cm`) ile bağlamsal tuş ipuçları gösterilir.
+   - Üzerine gelinen eşyada ele almadan doğrudan **`Q`/`R`** ile yerinde ±90° döndürme (çakışma kontrolü + sığmazsa uyarı bildirimi, başarıda onay + `Geri al`), **`E`** ile taşıma/bırakma, **`C`** ile kopyalama, **`Del`/`Backspace`** ile silme, **`0`/`Home`** ile ilk mimari konumuna alma, **`F`** ile FPS imleç kilidi ve **`B`** ile hem misafir hem girişli kullanıcılar için anlık **Önce/Sonra (`Orijinal ↔ Düzenim`)** karşılaştırması çalışır.
+2. **Duvardaki Öğeleri Doğrudan Tıklayıp Düzenleme, Taşıma, Boyutlandırma, Silme ve Gerçek Geri Alma (`laser-math.ts`, `laser-engine.ts`, `laser-tools.tsx`, `laser-tools.module.css`):**
+   - 3B sahnede mevcut herhangi bir duvar notu, işaret, ok/çizim veya ölçünün üzerine doğrudan tıklandığında kopya oluşturmadan öğeyi seçen isabet sistemi (`pickItem` + `pickItemAlongRay`, duvar arkası görünürlük korumalı) eklendi.
+   - Yalnızca bir öğe seçildiğinde açılan sade düzenleme çubuğu eklendi: satır içi metin düzenleme (işareti nota veya notu işarete dönüştürme dahil), 5 renk seçeneği, duvar yazısı boyutu (`K / O / B`), başka duvara/konuma taşıma (`Taşı` — çizimleri yeni duvar açısına göre düzlemsel döndürür), `Tamamla / Yapıldı` işareti ve tek tıkla `Sil` (`Delete`/`Backspace` destekli).
+   - `Geri al` (`Ctrl+Z`) gerçek 30 adımlı geçmiş yığınına geçirildi: silme, taşıma, düzenleme, renklendirme ve toplu temizleme işlemleri tek tıkla geri alınabiliyor.
+3. **Derin Hata Taraması ve 3B/UI/Mobil Düzeltme Turu (2026-12-22):**
+   - **Dolap & Cihaz 3B doğruluk ve çakışma (`cabinet-engine.ts`, `cabinet-parametric.ts`, `cabinet-tools.module.css`):** Hareket ettirilmemiş gömülü oda mobilyaları (`layout-data.ts` + canlı `userData.piece`) ile gerçek 3B OBB çakışma tespiti eklendi (ör. `"Kanepe ile çakışıyor — başka duvara alın"`); ahşap (Meşe/Ceviz) ve fırçalı inox dokulara dünya-metre UV ölçekleme eklendi (`createTexturedBoxGeo`); Three.js `map: undefined` konsol uyarıları sıfırlandı; 3B üst/tavan etiketlerinin üst çubukla çakışması giderildi; dar sürgülü vestiyer, boy fırın dolabı özeti ve tam kaplama dış kapak kenarları düzeltildi; mobilde (`390×844`) 2 sütunlu kaydırıcıların sağdan taşması ve alt çekmece yüksekliği düzeltildi.
+   - **Lazer & Ölçüm (`laser-tools.tsx`, `laser-engine.ts`):** `Lazer & Ölçüm` kapatıldığında 360° yeşil lazer ışınının sahnede açık kalması giderildi; çift `"Kapat"` düğmesi `"Kapalı"` olarak ayrıldı; 3B duvar notu çizgisi kaldırılıp `polygonOffset` ve daha dengeli harf boyuyla inceltildi.
+   - **Düzenleyici, Mobil Joystick ve İframe-Güvenli Onaylar (`editor-bar.tsx`, `tour.module.css`, `canli/studio.tsx`, `account-dialog.tsx`, `account-profile-form.tsx`):** Misafir oturumunda `"Kendi düzenimle düzenle"` penceresi iptal edildiğinde `Orijinal görünüm` korunması sağlandı; mobil yürüme çubuğu (`.pad`) Lazer/Dolap açıkken üst-sola taşınarak alt çekmeceyle çakışması önlendi; korumalı `storage.ts` dışındaki tüm `window.confirm`/`window.prompt` çağrıları satır içi onaylara ve giriş alanlarına dönüştürüldü.
+4. **İlk Kapsamlı Hata Taraması, Otomatik Metraj Özeti, Dolap & Cihaz, 5 Araçlı Lazer/İşaretleme, 36 Koltuk ve Sahne V2.**
 
 ## Çalışan Özellikler
 
 - **Sahne Kataloğu (`/`, `/sanal-tur`):** 3B yüklemeden hızlı açılış, D10–D15 + Kat holü seçimi, gerçek SVG kat planı modalı, 28 renderlı galeri, `Projeler`, `Düzenlerim`, `Görüşmelerim` ve `Ayarlar`.
-- **3B Tur, Lazer & Ölçüm ve Eşya Düzenleyici (`/sanal-tur/proje/mustafa-selvi`):** 1.168 hareketli grup, 36 ultra gerçekçi koltuk, kirişleri açık güncel model (`a99c10d8`), **Lazer & Ölçüm** araç çubuğu (360° Kot Lazeri, 3B Mesafe, Kot, Hata Notu, Çizim, Lazerden Sabitle, Kayıtlar çekmecesi), salt okunur `Orijinal` / `Sürüm` görünümleri ve şifreli sunucu kaydı.
-- **Hesap ve Canlı Tur (`/sanal-tur/canli`, `/sanal-tur/katil`):** Kayıt/giriş/oturum/profil, SHA-256 bütünlük denetimli `selvi-8ee10db5`, davet üretme/katılma, katmanlar, duvar/tavan/zemin çizim & ölçüm, 360° Kot Lazeri canlı yayın, lazerden tek tıkla kalıcı sabitleme, WebRTC ve `canli-tur-v1` JSON arşivi.
+- **3B Tur, Varsayılan FPS Çalışma Alanı, Metraj, Dolap & Cihaz ve Lazer & Ölçüm (`/sanal-tur/proje/mustafa-selvi`):** 1.168 hareketli grup, 36 ultra gerçekçi koltuk, kirişleri açık güncel model (`a99c10d8`), sıcak ışıklı üzerine gelme vurgusu + doğrudan `Q/R`/`E`/`C`/`Del`/`0`/`B` eşya kısayolları, **Otomatik Metraj Özeti** (tüm daireler + tek oda, kopyala + Excel CSV), **Dolap & Cihaz** deneme aracı (mobilya çakışma kontrolü + dünya-metre UV dokular + canlı cm boşluk), **5 araçlı sade Lazer & Ölçüm** çubuğu, salt okunur `Orijinal` / `Sürüm` görünümleri ve şifreli sunucu kaydı.
+- **Hesap ve Canlı Tur (`/sanal-tur/canli`, `/sanal-tur/katil`):** Kayıt/giriş/oturum/profil, SHA-256 bütünlük denetimli `selvi-8ee10db5`, davet üretme/katılma, katmanlar, kutusuz duvar/tavan/zemin çizim & duvar yazısı & ölçüm, 360° Kot Lazeri canlı yayın, lazerden tek tıkla kalıcı sabitleme, WebRTC ve `canli-tur-v1` JSON arşivi.
 
 ## Henüz Tamamlanmamış / Açık İşler
 
-- Kullanıcı tercihine göre diğer canlı tur / mühendislik özellikleri (fotoğraflı saha raporu, keşif/metraj özeti, çoklu eşya iyileştirmeleri vb.).
+- Kullanıcı tercihine göre sonraki mühendislik/saha araçları (ör. fotoğraflı saha hata raporu / PDF çıktısı, birim fiyatlı maliyet tahmini veya canlı tur iyileştirmeleri).
 - Uzun vadeli başlıklar [ROADMAP.md](./brain/ROADMAP.md) ve [VERIFICATION.md](./brain/VERIFICATION.md) içinde izlenir.
 
 ## Bilinen Sorunlar ve Ortam Sınırları
@@ -34,17 +56,17 @@
 - **Geçici bellek içi veritabanı (AI Studio):** `DATABASE_URL` tanımlı olmadığında PGlite bellek içi çalışır; sunucu yeniden başladığında test hesapları ve kayıtlar sıfırlanır.
 - **Konteynerde paralel `next build` / `compile_applet`:** Canlı `next dev` çalışırken aynı konteynerde `npm run build` veya `compile_applet` çalıştırmak dosya sistemini kilitleyebiliyor (`H-003`, `H-004`).
 - **Soğuk `/tmp` önbelleği:** Konteyner yeniden başlarsa çevrimdışı testlerden önce `npm run assets:warm` çalıştırılmalıdır (`H-005`).
-- **ESLint React Compiler kuralları:** Pre-existing `studio.tsx` ve `katil/page.tsx` dosyalarında uyarı/hata vardır; yeni/düzenlenen tüm Lazer, Sahne, koltuk, API ve uyumluluk dosyalarında 0 hata vardır.
+- **ESLint React Compiler kuralları:** Tüm depo (`src/` ve `tests/`) **0 hata, 0 uyarı** durumundadır.
 
-## Son Gerçek Test Sonuçları (2026-12-20)
+## Son Gerçek Test Sonuçları (2026-12-24)
 
 | Kontrol | Ortam | Sonuç |
 |---|---|---|
 | `npm run test:unit` (tur + kiriş/clip-in + editör + canlı tur + 69/69 SHA-256 + varlık) | AI Studio konteyneri | **7/7 + 35/35 geçti** |
-| `tsx --test tests/sanal-tur/{laser-tools,sofa-geometry,sahne}.test.ts` | AI Studio konteyneri | **19/19 geçti** |
+| `npx --yes tsx --test tests/sanal-tur/*.test.ts` (Duvar Kenar/Yükseklik + FPS Workspace + Mobil Dokunmatik + Işıklı Vurgu + Metraj + Dolap + Lazer + Koltuk + Sahne) | AI Studio konteyneri | **52/52 geçti (0 hata)** |
 | `./node_modules/.bin/tsc --noEmit` | AI Studio konteyneri | **0 hata** |
-| ESLint (tüm 12 yeni/değişen lazer, motor, taşıma ve doğrulama dosyası) | AI Studio konteyneri | **0 hata, 0 uyarı** |
-| Chromium 3B doğrulaması (masaüstü 1440×900 + mobil 390×844 + `/sanal-tur/canli`) | AI Studio konteyneri | **0 konsol hatası; 360° yatay/çapraz lazer, mesafe, kot, tavan notu, duvar çizimi, lazerden sabitleme ve sayfa yenileme kalıcılığı doğrulandı** |
+| `./node_modules/.bin/eslint src/ tests/` (tüm depo) | AI Studio konteyneri | **0 hata, 0 uyarı** |
+| Chromium 3B doğrulaması (`1280×720` masaüstü + `390×844` mobil, her ikisi taze `?mod=orijinal&oda=10` başlangıçlı, 2. tur video denetimi) | AI Studio konteyneri | **0 konsol hatası, `PUT=0`; masaüstünde `Tablo` üzerine gelince canlı `Sağ 70 cm · Yerden 105 cm`, duvarda taşırken sıfır gecikmeli dikey çerçeve + `Sağ 46 cm` lazeri + eşyanın hemen altında yüksek kontrastlı `↑ 99 cm → 86 cm → 147 cm` etiketi + çakışmada canlı cm görünürlüğü; mobilde `Tablo` incelemede kesintisiz `Sağ 174 cm · Sol 256 cm · Yerden 105 cm` (`clipped: false`) ve taşırken 3B kenar/yükseklik kılavuzları + çakışma yanında canlı `Sağ 87 cm · Yerden 141 cm` görsel doğrulandı** |
 
 ## Doğrulanmamış Noktalar
 
@@ -55,4 +77,4 @@
 
 ## Sıradaki En Mantıklı İşlem
 
-- Kullanıcı geri bildirimine göre Lazer & Ölçüm/Canlı Tur üzerinde sonraki özelliği (ör. PDF/görselli saha hata raporu veya canlı tur senaryoları) geliştirmek; ya da temiz ortamda `npm run build` + gerçek 2 cihazlı WebRTC doğrulamasını yapmak.
+- Kullanıcı geri bildirimine göre Metraj Özeti üzerinde genişletme (ör. isteğe bağlı m² birim fiyat / toplam bütçe hesabı veya PDF çıktı) ya da sonraki saha aracına geçmek.

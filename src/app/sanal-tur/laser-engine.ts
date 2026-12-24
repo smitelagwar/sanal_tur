@@ -12,17 +12,19 @@ import {
   computeMeasurement,
   normalize3,
   pickBadgeAnchors,
+  pickItemAlongRay,
   segmentLaserHits,
   sliceHorizontalPlaneTriangles,
   sliceVerticalPlaneTriangles,
-  SURFACE_LABELS,
   sweep2DSegments,
+  wallTextScaleMultiplier,
   type DrawShapeKind,
   type LaserRaySample,
   type LevelLaserState,
   type SoloLaserItem,
   type SurfaceKind,
   type Vec3,
+  type WallTextScale,
 } from "@/lib/sanal-tur/laser-math";
 
 export type SurfacePick = {
@@ -69,13 +71,41 @@ function markTree(obj: T.Object3D) {
   });
 }
 
+function tagItemId(obj: T.Object3D, itemId: string) {
+  obj.userData.laserItemId = itemId;
+  obj.traverse((child) => {
+    child.userData.laserItemId = itemId;
+  });
+}
+
+function getItemId(obj: T.Object3D | null): string | null {
+  let cur = obj;
+  while (cur) {
+    if (typeof cur.userData?.laserItemId === "string") {
+      return cur.userData.laserItemId;
+    }
+    cur = cur.parent;
+  }
+  return null;
+}
+
+// Shared lightweight unit geometries (reused across all markers, never disposed per redraw)
+const SHARED_RING_GEO = new T.RingGeometry(0.68, 1, 20);
+SHARED_RING_GEO.userData.shared = true;
+const SHARED_DOT_GEO = new T.SphereGeometry(0.32, 10, 8);
+SHARED_DOT_GEO.userData.shared = true;
+const SHARED_BASE_RING_GEO = new T.RingGeometry(0.022, 0.042, 18);
+SHARED_BASE_RING_GEO.userData.shared = true;
+
 function disposeGroup(group: T.Group) {
   while (group.children.length > 0) {
     const child = group.children[group.children.length - 1];
     group.remove(child);
     child.traverse((node) => {
       if (node instanceof T.Mesh || node instanceof T.Line || node instanceof T.LineSegments) {
-        node.geometry?.dispose();
+        if (node.geometry && !node.geometry.userData?.shared) {
+          node.geometry.dispose();
+        }
         const mats = Array.isArray(node.material) ? node.material : [node.material];
         for (const m of mats) {
           if (!m) continue;
@@ -91,49 +121,44 @@ function disposeGroup(group: T.Group) {
   }
 }
 
-function makeBadgeSprite(
-  title: string,
-  subtitle: string | undefined,
+/**
+ * Compact, auto-width pill strictly for numeric readouts (e.g. "226,3 cm" or "+110 cm").
+ * Never renders clunky system codes like Ç-01 or N-01.
+ */
+function makeCompactPillSprite(
+  label: string,
   accent: string,
   scaleFactor = 1,
 ): T.Sprite {
   const canvas = document.createElement("canvas");
-  canvas.width = 576;
-  canvas.height = subtitle ? 148 : 96;
-  const ctx = canvas.getContext("2d")!;
-  const w = canvas.width;
-  const h = canvas.height;
+  const measureCtx = canvas.getContext("2d")!;
+  const font = "700 28px system-ui, -apple-system, sans-serif";
+  measureCtx.font = font;
+  const textW = Math.ceil(measureCtx.measureText(label).width);
+  const padX = 22;
+  const w = Math.max(96, Math.min(460, textW + padX * 2));
+  const h = 54;
+  canvas.width = w;
+  canvas.height = h;
 
-  const r = 20;
-  ctx.fillStyle = "rgba(10, 16, 20, 0.95)";
+  const ctx = canvas.getContext("2d")!;
+  const r = 14;
+  ctx.fillStyle = "rgba(12, 16, 20, 0.88)";
   ctx.beginPath();
-  ctx.roundRect(6, 6, w - 12, h - 12, r);
+  ctx.roundRect(3, 3, w - 6, h - 6, r);
   ctx.fill();
 
   ctx.strokeStyle = accent;
-  ctx.lineWidth = 6;
+  ctx.lineWidth = 3;
   ctx.beginPath();
-  ctx.roundRect(6, 6, w - 12, h - 12, r);
+  ctx.roundRect(3, 3, w - 6, h - 6, r);
   ctx.stroke();
 
-  ctx.fillStyle = accent;
-  ctx.beginPath();
-  ctx.roundRect(18, 20, 12, h - 40, 6);
-  ctx.fill();
-
-  ctx.textAlign = "left";
+  ctx.font = font;
+  ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.fillStyle = "#ffffff";
-  ctx.font = subtitle
-    ? "700 42px system-ui, -apple-system, sans-serif"
-    : "700 44px system-ui, -apple-system, sans-serif";
-  ctx.fillText(title, 46, subtitle ? 52 : h / 2, w - 66);
-
-  if (subtitle) {
-    ctx.fillStyle = accent;
-    ctx.font = "600 30px system-ui, -apple-system, sans-serif";
-    ctx.fillText(subtitle, 46, 102, w - 66);
-  }
+  ctx.fillText(label, w / 2, h / 2 + 1, w - 24);
 
   const texture = new T.CanvasTexture(canvas);
   texture.colorSpace = T.SRGBColorSpace;
@@ -145,10 +170,162 @@ function makeBadgeSprite(
       transparent: true,
     }),
   );
-  sprite.scale.set(0.66 * scaleFactor, (subtitle ? 0.17 : 0.11) * scaleFactor, 1);
+  const worldH = 0.105 * scaleFactor;
+  const worldW = worldH * (w / h);
+  sprite.scale.set(worldW, worldH, 1);
   sprite.renderOrder = 30;
   markTree(sprite);
   return sprite;
+}
+
+/**
+ * Wraps user note text cleanly into up to 4 readable lines for direct wall writing.
+ */
+function wrapWallLines(text: string, maxChars = 24, maxLines = 4): string[] {
+  const words = text.trim().split(/\s+/).filter(Boolean);
+  const lines: string[] = [];
+  let current = "";
+  for (const word of words) {
+    if (!current) {
+      current = word.slice(0, maxChars);
+    } else if ((current + " " + word).length <= maxChars) {
+      current += " " + word;
+    } else {
+      lines.push(current);
+      if (lines.length >= maxLines) {
+        lines[lines.length - 1] = lines[lines.length - 1].slice(0, maxChars - 1) + "…";
+        return lines;
+      }
+      current = word.slice(0, maxChars);
+    }
+  }
+  if (current && lines.length < maxLines) lines.push(current);
+  return lines.length > 0 ? lines : [text.trim().slice(0, maxChars)];
+}
+
+/**
+ * Renders clean, boxless marker text directly onto a wall surface (flush with wall normal)
+ * or as a crisp floating text label on horizontal floors/ceilings — zero black box, zero code!
+ */
+function addWallText(
+  group: T.Group,
+  text: string,
+  world: Vec3,
+  normal: Vec3,
+  inkHex: string,
+  highlighted = false,
+  textScale?: WallTextScale,
+) {
+  const lines = wrapWallLines(text, 24, 4);
+  const font = "700 60px system-ui, -apple-system, sans-serif";
+  const lineHeight = 74;
+  const padX = 28;
+  const padY = 20;
+
+  const probe = document.createElement("canvas").getContext("2d")!;
+  probe.font = font;
+  let maxW = 0;
+  for (const line of lines) {
+    maxW = Math.max(maxW, Math.ceil(probe.measureText(line).width));
+  }
+
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(128, Math.min(960, maxW + padX * 2));
+  canvas.height = lines.length * lineHeight + padY * 2;
+  const ctx = canvas.getContext("2d")!;
+
+  if (highlighted) {
+    // Subtle translucent selection frame ONLY while actively selected
+    ctx.fillStyle = "rgba(233, 215, 186, 0.22)";
+    ctx.strokeStyle = "rgba(233, 215, 186, 0.95)";
+    ctx.lineWidth = 6;
+    ctx.setLineDash([14, 8]);
+    ctx.beginPath();
+    ctx.roundRect(6, 6, canvas.width - 12, canvas.height - 12, 18);
+    ctx.fill();
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  ctx.font = font;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.lineJoin = "round";
+  ctx.miterLimit = 2;
+
+  // Clean high-contrast halo so wall writing stays razor-sharp on light plaster & dark wood/doors
+  for (let i = 0; i < lines.length; i++) {
+    const y = padY + lineHeight * (i + 0.5);
+    ctx.strokeStyle = highlighted
+      ? "rgba(254, 249, 231, 0.98)"
+      : "rgba(255, 255, 255, 0.96)";
+    ctx.lineWidth = highlighted ? 12 : 10;
+    ctx.strokeText(lines[i], canvas.width / 2, y, canvas.width - padX);
+    ctx.fillStyle = inkHex;
+    ctx.fillText(lines[i], canvas.width / 2, y, canvas.width - padX);
+  }
+
+  const texture = new T.CanvasTexture(canvas);
+  texture.colorSpace = T.SRGBColorSpace;
+  texture.anisotropy = 4;
+
+  // Crisp architectural wall writing scaled cleanly by user preference (S / M / L)
+  const scaleMul = wallTextScaleMultiplier(textScale);
+  const lineWorldH = (highlighted ? 0.125 : 0.115) * scaleMul;
+  const worldH = (canvas.height / lineHeight) * lineWorldH;
+  const worldW = worldH * (canvas.width / canvas.height);
+
+  const n = new T.Vector3(normal[0], normal[1], normal[2]).normalize();
+  const isVerticalSurface = Math.abs(n.z) <= 0.85;
+
+  if (isVerticalSurface) {
+    // Flush upright plane directly on the wall surface — right = normalize(worldUp × normal)
+    const worldUp = new T.Vector3(0, 0, 1);
+    const right = new T.Vector3().crossVectors(worldUp, n).normalize();
+    const up = new T.Vector3().crossVectors(n, right).normalize();
+    const basis = new T.Matrix4().makeBasis(right, up, n);
+
+    const geo = new T.PlaneGeometry(worldW, worldH);
+    const mat = new T.MeshBasicMaterial({
+      map: texture,
+      transparent: true,
+      depthTest: true,
+      depthWrite: false,
+      side: T.DoubleSide,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+    });
+    const mesh = new T.Mesh(geo, mat);
+    mesh.position.set(
+      world[0] + n.x * 0.022,
+      world[1] + n.y * 0.022,
+      world[2] + n.z * 0.022,
+    );
+    mesh.quaternion.setFromRotationMatrix(basis);
+    mesh.renderOrder = 25;
+    markTree(mesh);
+    group.add(mesh);
+  } else {
+    // Horizontal floor/ceiling fallback: clean boxless sprite slightly above/below surface
+    const sprite = new T.Sprite(
+      new T.SpriteMaterial({
+        map: texture,
+        transparent: true,
+        depthTest: true,
+        depthWrite: false,
+      }),
+    );
+    sprite.position.set(
+      world[0] + n.x * 0.12,
+      world[1] + n.y * 0.12,
+      world[2] + n.z * 0.12,
+    );
+    sprite.scale.set(worldW, worldH, 1);
+    sprite.renderOrder = 30;
+    markTree(sprite);
+    group.add(sprite);
+  }
 }
 
 /**
@@ -262,11 +439,28 @@ function addSurfaceReticle(
   normal: Vec3,
   color: number,
   radius = 0.045,
+  selected = false,
 ) {
   const n = new T.Vector3(normal[0], normal[1], normal[2]).normalize();
   const pos = new T.Vector3(world[0], world[1], world[2]).addScaledVector(n, 0.009);
 
-  const ringGeo = new T.RingGeometry(radius * 0.68, radius, 28);
+  if (selected) {
+    const haloMat = new T.MeshBasicMaterial({
+      color: 0xe9d7ba,
+      side: T.DoubleSide,
+      transparent: true,
+      opacity: 0.92,
+      depthWrite: false,
+    });
+    const halo = new T.Mesh(SHARED_RING_GEO, haloMat);
+    halo.scale.setScalar(radius * 1.65);
+    halo.position.copy(pos).addScaledVector(n, 0.002);
+    halo.quaternion.setFromUnitVectors(new T.Vector3(0, 0, 1), n);
+    halo.renderOrder = 19;
+    markTree(halo);
+    group.add(halo);
+  }
+
   const ringMat = new T.MeshBasicMaterial({
     color,
     side: T.DoubleSide,
@@ -274,16 +468,17 @@ function addSurfaceReticle(
     opacity: 0.95,
     depthWrite: false,
   });
-  const ring = new T.Mesh(ringGeo, ringMat);
+  const ring = new T.Mesh(SHARED_RING_GEO, ringMat);
+  ring.scale.setScalar(radius);
   ring.position.copy(pos);
   ring.quaternion.setFromUnitVectors(new T.Vector3(0, 0, 1), n);
   ring.renderOrder = 20;
   markTree(ring);
   group.add(ring);
 
-  const dotGeo = new T.SphereGeometry(radius * 0.32, 12, 10);
   const dotMat = new T.MeshBasicMaterial({ color });
-  const dot = new T.Mesh(dotGeo, dotMat);
+  const dot = new T.Mesh(SHARED_DOT_GEO, dotMat);
+  dot.scale.setScalar(radius);
   dot.position.copy(pos);
   dot.renderOrder = 21;
   markTree(dot);
@@ -310,8 +505,7 @@ function addDropLine(
   // Plumb line
   addPolylineTube(group, [bottom, top], 0.0032, color, 0.92, false);
 
-  // Floor base disc
-  const baseGeo = new T.RingGeometry(0.022, 0.042, 20);
+  // Floor base disc (reuses shared geometry)
   const baseMat = new T.MeshBasicMaterial({
     color,
     side: T.DoubleSide,
@@ -319,18 +513,18 @@ function addDropLine(
     opacity: 0.9,
     depthWrite: false,
   });
-  const baseRing = new T.Mesh(baseGeo, baseMat);
+  const baseRing = new T.Mesh(SHARED_BASE_RING_GEO, baseMat);
   baseRing.position.set(bottom[0], bottom[1], floorZ + 0.007);
   baseRing.renderOrder = 19;
   markTree(baseRing);
   group.add(baseRing);
 
   if (badgeText) {
-    const sprite = makeBadgeSprite(badgeText, "Yerden yükseklik", accentHex, 0.88);
+    const sprite = makeCompactPillSprite(badgeText, accentHex, 0.9);
     const midZ = floorZ + elev.heightM * 0.55;
     sprite.position.set(
-      top[0] + pull.x * 2.2,
-      top[1] + pull.y * 2.2,
+      top[0] + pull.x * 2.5,
+      top[1] + pull.y * 2.5,
       Math.max(floorZ + 0.16, Math.min(2.65, midZ)),
     );
     group.add(sprite);
@@ -462,6 +656,7 @@ export class LaserEngine {
   private meshCacheAt = 0;
   private triCache: Float32Array | null = null;
   private triCacheAt = 0;
+  private triCacheOrigin: [number, number] | null = null;
 
   constructor(app: Tour, canvas: HTMLCanvasElement) {
     this.app = app;
@@ -480,6 +675,7 @@ export class LaserEngine {
   invalidateCache() {
     this.meshCacheAt = 0;
     this.triCacheAt = 0;
+    this.triCacheOrigin = null;
   }
 
   private getSceneMeshes(force = false): CachedMesh[] {
@@ -535,9 +731,15 @@ export class LaserEngine {
     return list;
   }
 
-  private getTriangleBuffer(force = false): Float32Array {
+  private getTriangleBuffer(ox: number, oy: number, force = false): Float32Array {
     const now = performance.now();
-    if (!force && this.triCache && now - this.triCacheAt < 30000) {
+    if (
+      !force &&
+      this.triCache &&
+      this.triCacheOrigin &&
+      now - this.triCacheAt < 30000 &&
+      Math.hypot(ox - this.triCacheOrigin[0], oy - this.triCacheOrigin[1]) < 4.5
+    ) {
       return this.triCache;
     }
     const entries = this.getSceneMeshes(force);
@@ -545,8 +747,17 @@ export class LaserEngine {
     const v0 = new T.Vector3();
     const v1 = new T.Vector3();
     const v2 = new T.Vector3();
+    const cullR = 12.5;
+    const minX = ox - cullR;
+    const maxX = ox + cullR;
+    const minY = oy - cullR;
+    const maxY = oy + cullR;
 
     for (const entry of entries) {
+      const b = entry.box;
+      if (b.max.x < minX || b.min.x > maxX || b.max.y < minY || b.min.y > maxY) {
+        continue;
+      }
       if (entry.highPolyPiece) {
         pushBoxTriangles(entry.box, out);
         continue;
@@ -563,6 +774,14 @@ export class LaserEngine {
           v0.fromBufferAttribute(pos, arr[i]).applyMatrix4(mat);
           v1.fromBufferAttribute(pos, arr[i + 1]).applyMatrix4(mat);
           v2.fromBufferAttribute(pos, arr[i + 2]).applyMatrix4(mat);
+          if (
+            Math.max(v0.x, v1.x, v2.x) < minX ||
+            Math.min(v0.x, v1.x, v2.x) > maxX ||
+            Math.max(v0.y, v1.y, v2.y) < minY ||
+            Math.min(v0.y, v1.y, v2.y) > maxY
+          ) {
+            continue;
+          }
           out.push(v0.x, v0.y, v0.z, v1.x, v1.y, v1.z, v2.x, v2.y, v2.z);
         }
       } else {
@@ -570,6 +789,14 @@ export class LaserEngine {
           v0.fromBufferAttribute(pos, i).applyMatrix4(mat);
           v1.fromBufferAttribute(pos, i + 1).applyMatrix4(mat);
           v2.fromBufferAttribute(pos, i + 2).applyMatrix4(mat);
+          if (
+            Math.max(v0.x, v1.x, v2.x) < minX ||
+            Math.min(v0.x, v1.x, v2.x) > maxX ||
+            Math.max(v0.y, v1.y, v2.y) < minY ||
+            Math.min(v0.y, v1.y, v2.y) > maxY
+          ) {
+            continue;
+          }
           out.push(v0.x, v0.y, v0.z, v1.x, v1.y, v1.z, v2.x, v2.y, v2.z);
         }
       }
@@ -577,6 +804,7 @@ export class LaserEngine {
 
     this.triCache = new Float32Array(out);
     this.triCacheAt = now;
+    this.triCacheOrigin = [ox, oy];
     return this.triCache;
   }
 
@@ -586,7 +814,8 @@ export class LaserEngine {
     for (const e of entries) {
       if (e.highPolyPiece) continue;
       const b = e.box;
-      if (b.max.z < -0.08 || b.min.z > 0.12) continue;
+      // Skip tall merged walls/columns — only raycast thin floor/slab meshes near Z=0!
+      if (b.max.z < -0.08 || b.min.z > 0.12 || b.max.z - b.min.z > 0.35) continue;
       if (x < b.min.x - 0.02 || x > b.max.x + 0.02 || y < b.min.y - 0.02 || y > b.max.y + 0.02) {
         continue;
       }
@@ -795,6 +1024,74 @@ export class LaserEngine {
     };
   }
 
+  /**
+   * Picks an existing 3D wall note, pin, drawing, or measurement directly under (clientX, clientY).
+   * Combines direct Three.js mesh/sprite hit-testing with a forgiving ray-distance fallback,
+   * while rejecting items hidden behind closer walls.
+   */
+  pickItem(
+    clientX: number,
+    clientY: number,
+    items: SoloLaserItem[],
+    activeUnit: number,
+  ): string | null {
+    if (this.itemsGroup.children.length === 0) return null;
+    const { camera } = this.app.projection();
+    const r = this.canvas.getBoundingClientRect();
+    if (r.width <= 0 || r.height <= 0) return null;
+    const w = Math.min(r.width, r.height * camera.aspect);
+    const h = w / camera.aspect;
+    this.ndc.set(
+      ((clientX - r.left - r.width / 2) * 2) / w,
+      ((r.top + r.height / 2 - clientY) * 2) / h,
+    );
+    if (Math.max(Math.abs(this.ndc.x), Math.abs(this.ndc.y)) > 1) return null;
+
+    this.raycaster.near = 0.02;
+    this.raycaster.far = 42;
+    this.raycaster.setFromCamera(this.ndc, camera);
+    this.itemsGroup.updateMatrixWorld(true);
+
+    // Measure distance to nearest architectural surface so items behind a wall cannot be clicked through it
+    const ray = this.raycaster.ray;
+    const entries = this.getSceneMeshes();
+    const regularMeshes: T.Mesh[] = [];
+    let maxRayDist = 38;
+    const tmpHit = new T.Vector3();
+    for (const entry of entries) {
+      if (!ray.intersectsBox(entry.box)) continue;
+      if (entry.highPolyPiece) {
+        const hitPt = ray.intersectBox(entry.box, tmpHit);
+        if (hitPt) {
+          const d = ray.origin.distanceTo(hitPt);
+          if (d >= 0.02 && d < maxRayDist) maxRayDist = d;
+        }
+      } else {
+        regularMeshes.push(entry.mesh);
+      }
+    }
+    if (regularMeshes.length > 0) {
+      const surfHits = this.raycaster.intersectObjects(regularMeshes, false);
+      if (surfHits.length > 0 && surfHits[0].distance < maxRayDist) {
+        maxRayDist = surfHits[0].distance;
+      }
+    }
+
+    // 1. Direct mesh/sprite hit against rendered 3D items (exact hit on wide wall text planes & pills)
+    const directHits = this.raycaster.intersectObjects(this.itemsGroup.children, true);
+    for (const hit of directHits) {
+      if (hit.distance > maxRayDist + 0.25) continue;
+      const id = getItemId(hit.object);
+      if (id) return id;
+    }
+
+    // 2. Forgiving ray-to-point/segment fallback for small pins and thin drawings
+    const origin: Vec3 = [ray.origin.x, ray.origin.y, ray.origin.z];
+    const dir: Vec3 = [ray.direction.x, ray.direction.y, ray.direction.z];
+    const picked = pickItemAlongRay(items, activeUnit, origin, dir, maxRayDist);
+    return picked ? picked.id : null;
+  }
+
   setLevelLaser(state: LevelLaserState | null) {
     disposeGroup(this.levelGroup);
     if (!state || state.mode === "off") {
@@ -802,13 +1099,13 @@ export class LaserEngine {
       return;
     }
 
-    const tris = this.getTriangleBuffer();
+    const [ox, oy, oz] = state.origin;
+    const tris = this.getTriangleBuffer(ox, oy);
     const isGreen = state.color === "green";
     const coreHex = isGreen ? 0x39ff6a : 0xff2a3c;
     const haloHex = isGreen ? 0x16d94b : 0xff1e2d;
     const accentCss = isGreen ? "#4ade80" : "#fb7185";
 
-    const [ox, oy, oz] = state.origin;
     const originVec = new T.Vector3(ox, oy, oz);
     const elev = computeElevation(state.origin, state.floorZ);
 
@@ -869,25 +1166,20 @@ export class LaserEngine {
       addBatchedPolylines(this.levelGroup, segments, 0.0056, coreHex, 1.0, false);
       addBatchedPolylines(this.levelGroup, segments, 0.0135, haloHex, 0.28, true);
 
-      // Place readable 360° elevation badges along longest wall hits, pulled 0.14m inward
-      const anchors = pickBadgeAnchors(segments, 0.85, 4);
+      // Place minimal, clean height pills (only "+110 cm", max 2 longest walls — zero clutter!)
+      const anchors = pickBadgeAnchors(segments, 1.1, 2);
       for (const anchor of anchors) {
-        const sprite = makeBadgeSprite(
-          `360° ${elev.shortLabel}`,
-          "Yatay Kot Lazeri",
-          accentCss,
-          0.95,
-        );
+        const sprite = makeCompactPillSprite(elev.shortLabel, accentCss, 0.92);
         const toOrigin = new T.Vector3(
           ox - anchor.point[0],
           oy - anchor.point[1],
           0,
         );
-        if (toOrigin.lengthSq() > 0.001) toOrigin.normalize().multiplyScalar(0.14);
+        if (toOrigin.lengthSq() > 0.001) toOrigin.normalize().multiplyScalar(0.18);
         sprite.position.set(
           anchor.point[0] + toOrigin.x,
           anchor.point[1] + toOrigin.y,
-          Math.min(2.68, anchor.point[2] + 0.1),
+          Math.min(2.68, anchor.point[2] + 0.08),
         );
         this.levelGroup.add(sprite);
       }
@@ -955,12 +1247,10 @@ export class LaserEngine {
       );
     }
 
-    // Live rubber-band 2-point laser distance meter preview
+    // Live rubber-band 2-point laser distance meter preview (zero CanvasTexture allocation!)
     if (preview.measureFrom) {
       const a = preview.measureFrom;
       const b = pick;
-      const sameSurface = !!a.faceKey && a.faceKey === b.faceKey;
-      const m = computeMeasurement(a.world, b.world, a.floorZ, sameSurface);
       const nA = a.normal;
       const nB = b.normal;
       const avgN = normalize3(add3(nA, nB));
@@ -973,13 +1263,6 @@ export class LaserEngine {
       for (const tick of ticks) {
         addPolylineTube(this.previewGroup, tick, 0.0036, colorNum, 0.95, false);
       }
-      const badge = makeBadgeSprite(m.summary, m.detail, preview.color, 1.0);
-      badge.position.set(
-        m.midpoint[0] + avgN[0] * 0.08,
-        m.midpoint[1] + avgN[1] * 0.08,
-        Math.min(2.72, m.midpoint[2] + avgN[2] * 0.08 + 0.1),
-      );
-      this.previewGroup.add(badge);
     }
 
     // Live 2-point surface drawing preview (line, arrow, circle, rect)
@@ -1011,20 +1294,19 @@ export class LaserEngine {
 
     const accent = "#ff4d2e";
     const colorNum = 0xff4d2e;
-    addSurfaceReticle(this.liveLaserGroup, pin.world, pin.normal, colorNum, 0.052);
-    addDropLine(this.liveLaserGroup, pin.world, pin.floorZ, pin.normal, colorNum, accent);
+    addSurfaceReticle(this.liveLaserGroup, pin.world, pin.normal, colorNum, 0.044);
 
-    const surfaceTag = pin.objectLabel
-      ? `${pin.objectLabel} · Kot +${pin.elevationCm.toLocaleString("tr-TR", { minimumFractionDigits: 1, maximumFractionDigits: 1 })} cm`
-      : `${SURFACE_LABELS[pin.surface]} · Kot +${pin.elevationCm.toLocaleString("tr-TR", { minimumFractionDigits: 1, maximumFractionDigits: 1 })} cm`;
-
-    const badge = makeBadgeSprite(pin.label, surfaceTag, accent, 0.96);
-    badge.position.set(
-      pin.world[0] + pin.normal[0] * 0.08,
-      pin.world[1] + pin.normal[1] * 0.08,
-      Math.min(2.72, pin.world[2] + pin.normal[2] * 0.08 + 0.13),
+    const pill = makeCompactPillSprite(
+      `+${Math.round(pin.elevationCm)} cm`,
+      accent,
+      0.88,
     );
-    this.liveLaserGroup.add(badge);
+    pill.position.set(
+      pin.world[0] + pin.normal[0] * 0.16,
+      pin.world[1] + pin.normal[1] * 0.16,
+      Math.min(2.72, pin.world[2] + pin.normal[2] * 0.16 + 0.09),
+    );
+    this.liveLaserGroup.add(pill);
     this.app.redraw();
   }
 
@@ -1034,10 +1316,12 @@ export class LaserEngine {
     const visible = items.filter((item) => item.unit === activeUnit);
     for (const item of visible) {
       const isSelected = item.id === selectedId;
-      const colorHex = item.status === "done" ? "#22c55e" : item.color;
+      const colorHex = item.status === "done" ? "#16a34a" : item.color;
       const colorNum = Number.parseInt(colorHex.replace("#", ""), 16) || 0x38bdf8;
       const scale = isSelected ? 1.12 : 0.96;
+      const itemGroup = new T.Group();
 
+      // 1. Measurement: crisp dimension line + ticks + compact distance pill ONLY (no Ö-01 code box!)
       if (item.kind === "measure" && item.points && item.points.length >= 2) {
         const a = item.points[0];
         const b = item.points[item.points.length - 1];
@@ -1048,93 +1332,113 @@ export class LaserEngine {
         const pA: Vec3 = [a[0] + nA[0] * 0.011, a[1] + nA[1] * 0.011, a[2] + nA[2] * 0.011];
         const pB: Vec3 = [b[0] + nB[0] * 0.011, b[1] + nB[1] * 0.011, b[2] + nB[2] * 0.011];
 
-        addSurfaceReticle(this.itemsGroup, a, nA, colorNum, 0.032);
-        addSurfaceReticle(this.itemsGroup, b, nB, colorNum, 0.032);
-        addPolylineTube(this.itemsGroup, [pA, pB], isSelected ? 0.0052 : 0.004, colorNum, 1, false);
+        if (isSelected) {
+          addPolylineTube(itemGroup, [pA, pB], 0.011, 0xe9d7ba, 0.45, false);
+        }
+        addPolylineTube(itemGroup, [pA, pB], isSelected ? 0.0054 : 0.004, colorNum, 1, false);
 
         const ticks = buildDimensionTicks(pA, pB, avgN, 0.055);
         for (const tick of ticks) {
-          addPolylineTube(this.itemsGroup, tick, 0.0036, colorNum, 1, false);
+          addPolylineTube(itemGroup, tick, 0.0036, colorNum, 1, false);
         }
 
-        const badge = makeBadgeSprite(
-          `${item.code} · ${m.summary}`,
-          item.text || m.detail,
-          colorHex,
+        const label = item.text.trim()
+          ? `${m.summary} · ${item.text.trim().slice(0, 20)}`
+          : m.summary;
+        const pill = makeCompactPillSprite(
+          item.status === "done" ? `✓ ${label}` : label,
+          isSelected ? "#e9d7ba" : colorHex,
           scale,
         );
-        badge.position.set(
-          m.midpoint[0] + avgN[0] * 0.08,
-          m.midpoint[1] + avgN[1] * 0.08,
-          Math.min(2.72, m.midpoint[2] + avgN[2] * 0.08 + 0.11),
+        pill.position.set(
+          m.midpoint[0] + avgN[0] * 0.16,
+          m.midpoint[1] + avgN[1] * 0.16,
+          Math.min(2.72, m.midpoint[2] + avgN[2] * 0.16 + 0.08),
         );
-        this.itemsGroup.add(badge);
+        itemGroup.add(pill);
+        markTree(itemGroup);
+        tagItemId(itemGroup, item.id);
+        this.itemsGroup.add(itemGroup);
         continue;
       }
 
+      // 2. Elevation pin (legacy saved kot items): clean drop line + compact "+XXX cm" pill
       if (item.kind === "kot") {
-        addSurfaceReticle(this.itemsGroup, item.world, item.normal, colorNum, 0.04);
-        addDropLine(this.itemsGroup, item.world, item.floorZ, item.normal, colorNum, colorHex);
+        addSurfaceReticle(itemGroup, item.world, item.normal, colorNum, 0.034, isSelected);
+        addDropLine(itemGroup, item.world, item.floorZ, item.normal, colorNum, colorHex);
         const elev = computeElevation(item.world, item.floorZ);
-        const badge = makeBadgeSprite(
-          `${item.code} · ${elev.shortLabel}`,
-          item.text || (item.objectLabel ?? SURFACE_LABELS[item.surface]),
-          colorHex,
-          scale,
+        const pill = makeCompactPillSprite(
+          elev.shortLabel,
+          isSelected ? "#e9d7ba" : colorHex,
+          scale * 0.9,
         );
-        badge.position.set(
-          item.world[0] + item.normal[0] * 0.08,
-          item.world[1] + item.normal[1] * 0.08,
-          Math.min(2.72, item.world[2] + item.normal[2] * 0.08 + 0.12),
+        pill.position.set(
+          item.world[0] + item.normal[0] * 0.16,
+          item.world[1] + item.normal[1] * 0.16,
+          Math.min(2.72, item.world[2] + item.normal[2] * 0.16 + 0.09),
         );
-        this.itemsGroup.add(badge);
+        itemGroup.add(pill);
+        markTree(itemGroup);
+        tagItemId(itemGroup, item.id);
+        this.itemsGroup.add(itemGroup);
         continue;
       }
 
+      // 3. Drawing (Kalem / Ok / shapes): PURE clean line/arrow ONLY — zero Ç-01 box, zero dot!
       if (item.kind === "draw" && item.points && item.points.length >= 2) {
+        if (isSelected) {
+          addPolylineTube(
+            itemGroup,
+            item.points,
+            0.012,
+            0xe9d7ba,
+            0.42,
+            false,
+            item.normal,
+            0.01,
+          );
+        }
         addPolylineTube(
-          this.itemsGroup,
+          itemGroup,
           item.points,
-          isSelected ? 0.0054 : 0.0042,
+          isSelected ? 0.006 : 0.0044,
           colorNum,
           1,
           false,
           item.normal,
           0.011,
         );
-        addSurfaceReticle(this.itemsGroup, item.world, item.normal, colorNum, 0.026);
-        const badge = makeBadgeSprite(
-          item.code,
-          item.text || SURFACE_LABELS[item.surface],
-          colorHex,
-          scale * 0.85,
-        );
-        badge.position.set(
-          item.world[0] + item.normal[0] * 0.07,
-          item.world[1] + item.normal[1] * 0.07,
-          Math.min(2.72, item.world[2] + item.normal[2] * 0.07 + 0.11),
-        );
-        this.itemsGroup.add(badge);
+        markTree(itemGroup);
+        tagItemId(itemGroup, item.id);
+        this.itemsGroup.add(itemGroup);
         continue;
       }
 
-      // Defect / note / laser-pin marker
-      addSurfaceReticle(this.itemsGroup, item.world, item.normal, colorNum, isSelected ? 0.05 : 0.04);
-      const sub =
-        item.text.trim() ||
-        `${item.objectLabel ?? SURFACE_LABELS[item.surface]} · +${item.elevationCm.toLocaleString("tr-TR", { minimumFractionDigits: 1, maximumFractionDigits: 1 })} cm`;
-      const badge = makeBadgeSprite(
-        item.status === "done" ? `✓ ${item.code}` : item.code,
-        sub.slice(0, 34),
-        colorHex,
-        scale,
-      );
-      badge.position.set(
-        item.world[0] + item.normal[0] * 0.08,
-        item.world[1] + item.normal[1] * 0.08,
-        Math.min(2.72, item.world[2] + item.normal[2] * 0.08 + 0.13),
-      );
-      this.itemsGroup.add(badge);
+      // 4. Wall Note (text written directly on wall) vs Pure Pin (clean mark only, zero N-01 box!)
+      const trimmedText = item.text.trim();
+      if (trimmedText) {
+        addWallText(
+          itemGroup,
+          item.status === "done" ? `✓ ${trimmedText}` : trimmedText,
+          item.world,
+          item.normal,
+          colorHex,
+          isSelected,
+          item.textScale,
+        );
+      } else {
+        addSurfaceReticle(
+          itemGroup,
+          item.world,
+          item.normal,
+          colorNum,
+          isSelected ? 0.044 : 0.032,
+          isSelected,
+        );
+      }
+      markTree(itemGroup);
+      tagItemId(itemGroup, item.id);
+      this.itemsGroup.add(itemGroup);
     }
 
     this.app.redraw();

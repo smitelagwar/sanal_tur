@@ -5,17 +5,11 @@ import Image from "next/image";
 import Link from "next/link";
 import {
   ArrowLeft,
-  ArrowUpRight,
   ChevronDown,
-  ChevronLeft,
-  ChevronRight,
   CircleHelp,
   Expand,
   Images,
-  Map as Plan,
   Moon,
-  Radar,
-  RotateCcw,
   Sun,
   X,
 } from "lucide-react";
@@ -27,11 +21,24 @@ import {
   readSahneSettings,
   writeRememberedRoom,
 } from "@/lib/sanal-tur/settings";
+import {
+  resolveWorkspaceShortcut,
+  type WorkspaceOverlay,
+  type WorkspaceSlot,
+} from "@/lib/sanal-tur/fps-workspace";
+import { playFpsSound } from "@/lib/sanal-tur/fps-audio";
 import { EditorBar, type TourMode } from "./editor-bar";
-import { LaserTools } from "./laser-tools";
+import { LaserTools, type LaserFpsHudState } from "./laser-tools";
+import { CabinetTools, type CabinetFpsHudState } from "./cabinet-tools";
+import { MetrajPanel } from "./metraj-panel";
+import type { CabinetBridge } from "@/lib/sanal-tur/cabinet-bridge";
 import styles from "./tour.module.css";
 
 type Panel = "plan" | "help" | "gallery" | null;
+
+function unitShort(id: number) {
+  return id ? "D" + id : "Ortak";
+}
 
 type VersionSnapshot = {
   id: string;
@@ -186,10 +193,7 @@ export default function Interior({
   versionId,
   initialCompare = false,
   initialNight = false,
-  initialShowHint = true,
   returnHref = "/sanal-tur",
-  projectTitle = "Mustafa Selvi",
-  projectFloor = "02. KAT",
 }: {
   rooms: Room[];
   initialRoomId?: number;
@@ -227,15 +231,42 @@ export default function Interior({
   const [failed, setFailed] = useState(false);
   const [night, setNight] = useState(false);
   const [app, setApp] = useState<Tour | null>(null);
-  const [editing, setEditing] = useState(false);
-  const [laserOpen, setLaserOpen] = useState(false);
+
+  // Unified House Flipper FPS workspace state
+  const cabinetBridgeRef = useRef<CabinetBridge | null>(null);
+  const [slot, setSlot] = useState<WorkspaceSlot>("move");
+  const [metrajOpen, setMetrajOpen] = useState(false);
+  const [catalogOpen, setCatalogOpen] = useState(false);
+  const [mobileSheetOpen, setMobileSheetOpen] = useState(false);
+  const [catalogToggleSeq, setCatalogToggleSeq] = useState(0);
+  const [laserCycleSeq, setLaserCycleSeq] = useState(0);
+  const [levelToggleSeq, setLevelToggleSeq] = useState(0);
+  const [levelStep, setLevelStep] = useState<{
+    seq: number;
+    deltaCm: number;
+  } | null>(null);
+  const [laserHud, setLaserHud] = useState<LaserFpsHudState>({
+    subTool: "measure",
+    liveDistanceText: null,
+    feedback: "",
+    levelMode: "off",
+    levelKotCm: 110,
+    levelColor: "green",
+    hasAnchor: false,
+    noteComposing: false,
+    unitItemCount: 0,
+  });
+  const [cabinetHud, setCabinetHud] = useState<CabinetFpsHudState>({
+    armedLabel: null,
+    moving: false,
+    selectedLabel: null,
+    count: 0,
+  });
+
   const account = useBelgeAccountOptional()!;
   const [grid, setGrid] = useState<Uint8Array>();
   const [locked, setLocked] = useState(false);
-  const [fallback, setFallback] = useState(false);
-  const [hint, setHint] = useState(initialShowHint);
   const canvas = useRef<HTMLCanvasElement>(null),
-    marker = useRef<HTMLSpanElement>(null),
     tour = useRef<Tour | null>(null),
     stick = useRef<HTMLSpanElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);
@@ -244,12 +275,8 @@ export default function Interior({
 
   useEffect(() => {
     const abort = new AbortController();
-    const pose = (p: Pose) => {
-      if (!marker.current) return;
-      marker.current.style.left = (p.x * 25) / 11.9 + "%";
-      marker.current.style.top = 100 - (p.y * 25) / 5.9 + "%";
-      marker.current.style.transform =
-        "translate(-50%,-50%) rotate(" + p.yaw + "rad)";
+    const pose = (_p: Pose) => {
+      void _p;
     };
     const error = () => {
       if (!abort.signal.aborted) {
@@ -259,28 +286,11 @@ export default function Interior({
     };
     const view = canvas.current!;
     const opts = { signal: abort.signal };
-    const unavailable = () => {
-      setFallback(true);
-      setHint(true);
-    };
     document.addEventListener(
       "pointerlockchange",
       () => {
         const active = document.pointerLockElement === view;
         setLocked(active);
-        setFallback(false);
-        setHint(!active);
-      },
-      opts,
-    );
-    view.addEventListener("lookfallback", unavailable, opts);
-    document.addEventListener("pointerlockerror", unavailable, opts);
-    window.addEventListener(
-      "keydown",
-      (event) => {
-        if (document.pointerLockElement !== view || event.repeat) return;
-        if (event.code === "Escape") document.exitPointerLock();
-        if (event.code === "KeyM") setPanel("plan");
       },
       opts,
     );
@@ -405,20 +415,189 @@ export default function Interior({
     }
   }, [room.id, busy, activeMode, account.user?.id]);
 
+  // Unified Desktop FPS Keyboard Shortcut Router (1-5, Tab/I, J, M, L, [/], V, N, H/?)
   useEffect(() => {
-    if (busy) return;
-    const timer = setTimeout(() => setHint(false), 6500);
-    return () => clearTimeout(timer);
-  }, [busy, hint, fallback]);
+    function isTypingTarget(target: EventTarget | null): boolean {
+      if (!(target instanceof HTMLElement)) return false;
+      const tag = target.tagName;
+      return (
+        tag === "INPUT" ||
+        tag === "TEXTAREA" ||
+        tag === "SELECT" ||
+        target.isContentEditable
+      );
+    }
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.code === "Escape") {
+        if (document.pointerLockElement === canvas.current) {
+          document.exitPointerLock();
+          return;
+        }
+        if (metrajOpen) {
+          event.preventDefault();
+          setMetrajOpen(false);
+          return;
+        }
+        return;
+      }
+
+      const overlay: WorkspaceOverlay =
+        panel === "plan"
+          ? "plan"
+          : panel === "help"
+            ? "help"
+            : panel === "gallery"
+              ? "gallery"
+              : metrajOpen
+                ? "metraj"
+                : catalogOpen
+                  ? "catalog"
+                  : "none";
+
+      const allowTabCloseCatalog =
+        overlay === "catalog" && event.code === "Tab";
+      const blocked =
+        busy ||
+        failed ||
+        account.dialogOpen ||
+        restoreOpen ||
+        editorModalOpen ||
+        laserHud.noteComposing ||
+        (!allowTabCloseCatalog && isTypingTarget(event.target));
+
+      const action = resolveWorkspaceShortcut({
+        code: event.code,
+        key: event.key,
+        repeat: event.repeat,
+        ctrlKey: event.ctrlKey,
+        metaKey: event.metaKey,
+        altKey: event.altKey,
+        shiftKey: event.shiftKey,
+        activeSlot: slot,
+        levelActive: laserHud.levelMode !== "off",
+        blocked,
+        overlay,
+      });
+
+      if (!action) return;
+
+      event.preventDefault();
+      event.stopImmediatePropagation();
+
+      switch (action.type) {
+        case "slot": {
+          setMetrajOpen(false);
+          if (action.slot === "cabinet") {
+            const isLocked = document.pointerLockElement === canvas.current;
+            if (isLocked && (slot === "cabinet" || !cabinetHud.armedLabel)) {
+              document.exitPointerLock();
+            }
+          }
+          setSlot(action.slot);
+          playFpsSound("tool");
+          break;
+        }
+        case "toggle-catalog": {
+          if (activeMode !== "version") {
+            setMetrajOpen(false);
+            setCatalogToggleSeq((n) => n + 1);
+          }
+          break;
+        }
+        case "toggle-metraj": {
+          const next = !metrajOpen;
+          if (next && document.pointerLockElement) {
+            document.exitPointerLock();
+          }
+          setMetrajOpen(next);
+          playFpsSound("tool");
+          break;
+        }
+        case "toggle-plan": {
+          if (panel === "plan") {
+            setPanel(null);
+          } else {
+            if (document.pointerLockElement) document.exitPointerLock();
+            setUnit(room.unit);
+            setPanel("plan");
+          }
+          break;
+        }
+        case "toggle-help": {
+          if (panel === "help") {
+            setPanel(null);
+          } else {
+            if (document.pointerLockElement) document.exitPointerLock();
+            setPanel("help");
+          }
+          break;
+        }
+        case "toggle-level": {
+          setLevelToggleSeq((n) => n + 1);
+          playFpsSound("tool");
+          break;
+        }
+        case "step-level": {
+          setLevelStep((prev) => ({
+            seq: (prev?.seq ?? 0) + 1,
+            deltaCm: action.deltaCm,
+          }));
+          break;
+        }
+        case "cycle-laser-subtool": {
+          setLaserCycleSeq((n) => n + 1);
+          playFpsSound("tool");
+          break;
+        }
+        case "toggle-night": {
+          setNight(tour.current?.toggle() ?? false);
+          break;
+        }
+        case "toggle-compare": {
+          if (activeMode === "original") {
+            setCompareOriginal(false);
+            setActiveMode("personal");
+            playFpsSound("tool");
+          } else if (activeMode === "personal" || activeMode === "version") {
+            if (tour.current?.editor.carrying) tour.current.editor.clear();
+            setCompareOriginal((prev) => !prev);
+            playFpsSound("tool");
+          }
+          break;
+        }
+      }
+    };
+
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, [
+    panel,
+    metrajOpen,
+    catalogOpen,
+    busy,
+    failed,
+    account.dialogOpen,
+    restoreOpen,
+    editorModalOpen,
+    laserHud.noteComposing,
+    laserHud.levelMode,
+    cabinetHud.armedLabel,
+    slot,
+    room.unit,
+    activeMode,
+  ]);
 
   useEffect(() => {
     panelRef.current = panel;
-    app?.pause(!!panel || account.dialogOpen || restoreOpen || editorModalOpen);
+    app?.pause(
+      !!panel || account.dialogOpen || restoreOpen || editorModalOpen || metrajOpen,
+    );
     const modal = dialog.current!;
     if (panel) {
       if (!modal.open) modal.showModal();
     } else modal.close();
-  }, [panel, app, account.dialogOpen, restoreOpen, editorModalOpen]);
+  }, [panel, app, account.dialogOpen, restoreOpen, editorModalOpen, metrajOpen]);
 
   const appRedraw = useCallback(() => {
     tour.current?.redraw();
@@ -470,12 +649,7 @@ export default function Interior({
 
   function choose(next: Room) {
     setPanel(null);
-    setHint(false);
     void tour.current?.go(next);
-  }
-  function step(delta: number) {
-    const i = rooms.indexOf(room);
-    choose(rooms[(i + delta + rooms.length) % rooms.length]);
   }
   const pad = useRef<HTMLButtonElement>(null);
   const origin = useRef<{ id: number; x: number; y: number } | null>(null);
@@ -497,13 +671,12 @@ export default function Interior({
     };
   }, []);
   useEffect(() => {
-    if (panel || busy) releaseStick();
-  }, [panel, busy]);
+    if (panel || busy || metrajOpen || catalogOpen) releaseStick();
+  }, [panel, busy, metrajOpen, catalogOpen]);
   function startStick(e: PointerEvent<HTMLDivElement>) {
     if (origin.current || !pad.current || e.button !== 0) return;
     e.preventDefault();
     e.currentTarget.setPointerCapture(e.pointerId);
-    setHint(false);
     const rect = pad.current.getBoundingClientRect();
     const cx = rect.left + rect.width / 2,
       cy = rect.top + rect.height / 2;
@@ -535,31 +708,46 @@ export default function Interior({
     if (origin.current?.id === e.pointerId) releaseStick();
   }
   const showPlan = () => {
+    if (document.pointerLockElement) document.exitPointerLock();
     setUnit(room.unit);
     setPanel("plan");
   };
   const photo = (d: number) =>
     setImage((i) => (i + d + gallery.length) % gallery.length);
 
-  const handleSetEditing = useCallback((next: boolean) => {
-    setEditing(next);
-    if (next) setLaserOpen(false);
+  const handleSelectSlot = useCallback((next: WorkspaceSlot) => {
+    setMetrajOpen(false);
+    setSlot(next);
   }, []);
+
+  const handleToggleMetraj = useCallback(() => {
+    setMetrajOpen((prev) => {
+      const next = !prev;
+      if (next && document.pointerLockElement) document.exitPointerLock();
+      return next;
+    });
+  }, []);
+
+  const overlayOpen =
+    !!panel || metrajOpen || account.dialogOpen || restoreOpen || editorModalOpen;
 
   return (
     <div
       className={styles.studio}
       data-ready={!busy && !failed}
       data-locked={locked}
-      data-editing={editing}
-      data-laser={laserOpen}
+      data-slot={slot}
+      data-laser={slot === "laser"}
+      data-cabinet={slot === "cabinet"}
+      data-metraj={metrajOpen}
+      data-mobile-sheet={mobileSheetOpen}
+      data-overlay={overlayOpen || catalogOpen}
     >
       <canvas
         className={styles.view}
         ref={canvas}
         aria-label="Üç boyutlu daire turu"
         tabIndex={0}
-        onPointerDown={() => setHint(false)}
       />
       {(busy || failed) && (
         <div className={styles.cover}>
@@ -585,43 +773,41 @@ export default function Interior({
           </div>
         </div>
       )}
+      {/* Minimal unboxed room whisper when locked in FPS mode */}
+      {!busy && !failed && locked && (
+        <div className={styles.fpsRoomBadge} aria-hidden="true">
+          {unitShort(room.unit)} · {room.label}
+          {compareOriginal ? " · Orijinal (B: Düzenime dön)" : ""}
+        </div>
+      )}
+
+      {/* Streamlined Top Header (ZERO competing mode buttons — all tools live in the unified bottom dock!) */}
       <header className={styles.header}>
         <div className={styles.brand}>
           <Link prefetch={false} href={returnHref} aria-label="Kataloğa dön">
             <ArrowLeft />
           </Link>
-          <div>
-            <small>{projectFloor} &nbsp; / &nbsp; SANAL TUR</small>
-            <h1>{projectTitle}</h1>
-          </div>
-        </div>
-        <div className={styles.actions}>
           <button
             type="button"
-            className={`${styles.laserTrigger} ${laserOpen ? styles.laserTriggerActive : ""}`}
-            aria-label="Lazer & Ölçüm"
-            title="Lazer & Ölçüm"
-            aria-pressed={laserOpen}
+            className={styles.roomChip}
+            onClick={showPlan}
+            aria-label="Kat planını aç ve oda değiştir"
+            title="Kat planı (M)"
             disabled={busy || failed}
-            onClick={() => {
-              const next = !laserOpen;
-              setLaserOpen(next);
-              if (next) {
-                setEditing(false);
-                tour.current?.editor.enable(false);
-                setHint(false);
-              }
-            }}
           >
-            <Radar />
-            <span>Lazer &amp; Ölçüm</span>
+            <span className={styles.roomChipUnit}>{unitShort(room.unit)}</span>
+            <strong>{room.label}</strong>
+            <span className={styles.roomChipArea}>{area(room)}</span>
+            <ChevronDown size={15} />
           </button>
+        </div>
+        <div className={styles.actions}>
           <Link prefetch={false} href="/sanal-tur?sekme=gorusmelerim">
             Canlı Tur
           </Link>
           <button
             aria-label={night ? "Gündüz" : "Akşam"}
-            title={night ? "Gündüz" : "Akşam"}
+            title={night ? "Gündüz (N)" : "Akşam (N)"}
             disabled={busy || failed}
             onClick={() => setNight(tour.current?.toggle() ?? false)}
           >
@@ -635,8 +821,8 @@ export default function Interior({
             <Images />
           </button>
           <button
-            aria-label="Kontroller"
-            title="Kontroller"
+            aria-label="Kısayollar ve kontroller"
+            title="Kısayollar (H)"
             onClick={() => setPanel("help")}
           >
             <CircleHelp />
@@ -658,7 +844,7 @@ export default function Interior({
       </header>
 
       {/* Mode & Same-Camera Comparison Banner */}
-      {!busy && !failed && !locked && !editing && (
+      {!busy && !failed && !locked && (
         <>
           {activeMode === "original" && (
             <div className={styles.modeBanner} role="status">
@@ -783,16 +969,26 @@ export default function Interior({
         </div>
       )}
 
-      {app && (
+      {app && !busy && !failed && (
         <EditorBar
+          app={app}
+          canvas={canvas.current}
           unit={room.unit}
-          grid={grid}
           fps={app.captureMouse}
           locked={locked}
           editor={app.editor}
-          editing={editing}
-          setEditing={handleSetEditing}
-          plan={() => setPanel("plan")}
+          slot={slot}
+          onSelectSlot={handleSelectSlot}
+          metrajOpen={metrajOpen}
+          onToggleMetraj={handleToggleMetraj}
+          overlayOpen={overlayOpen}
+          onCatalogOpenChange={setCatalogOpen}
+          onMobileSheetChange={setMobileSheetOpen}
+          externalToggleCatalogSeq={catalogToggleSeq}
+          laserHud={laserHud}
+          cabinetHud={cabinetHud}
+          cabinetBridgeRef={cabinetBridgeRef}
+          onToggleLevelLaser={() => setLevelToggleSeq((n) => n + 1)}
           mode={activeMode}
           currentRoomId={room.id}
           compareOriginal={compareOriginal}
@@ -811,100 +1007,64 @@ export default function Interior({
           canvas={canvas.current}
           room={room}
           rooms={rooms}
-          open={laserOpen}
-          onClose={() => setLaserOpen(false)}
+          open={slot === "laser"}
+          onClose={() => setSlot("move")}
           onOpenPlan={showPlan}
+          fpsLocked={locked}
+          onRequestFpsLock={app.captureMouse}
+          externalCycleSubToolSeq={laserCycleSeq}
+          externalLevelToggleSeq={levelToggleSeq}
+          externalLevelStep={levelStep}
+          onHudStateChange={setLaserHud}
+        />
+      )}
+      {app && canvas.current && (
+        <CabinetTools
+          app={app}
+          canvas={canvas.current}
+          room={room}
+          rooms={rooms}
+          open={slot === "cabinet"}
+          onClose={() => setSlot("move")}
+          onOpenPlan={showPlan}
+          fpsLocked={locked}
+          onRequestFpsLock={app.captureMouse}
+          onHudStateChange={setCabinetHud}
+          bridgeRef={cabinetBridgeRef}
+        />
+      )}
+      {metrajOpen && grid && (
+        <MetrajPanel
+          grid={grid}
+          rooms={rooms}
+          currentRoom={room}
+          onClose={() => setMetrajOpen(false)}
+          onGoToRoom={choose}
         />
       )}
       {!failed && !busy && (
-        <>
+        <div
+          className={styles.moveZone}
+          onPointerDown={startStick}
+          onPointerMove={moveStick}
+          onPointerUp={endStick}
+          onPointerCancel={endStick}
+          onLostPointerCapture={endStick}
+          onContextMenu={(e) => e.preventDefault()}
+        >
           <button
-            className={styles.map}
-            onClick={showPlan}
-            aria-label="Kat planını büyüt"
+            ref={pad}
+            type="button"
+            className={styles.pad}
+            aria-label="Yürümek için sürükle"
           >
-            <span className={styles.mapBoard}>
-              <span ref={marker} className={styles.pin} />
-            </span>
-            <span>
-              Kat planı <ArrowUpRight />
-            </span>
+            <i />
+            <i />
+            <i />
+            <i />
+            <span ref={stick} />
           </button>
-          <div
-            className={styles.moveZone}
-            onPointerDown={startStick}
-            onPointerMove={moveStick}
-            onPointerUp={endStick}
-            onPointerCancel={endStick}
-            onLostPointerCapture={endStick}
-            onContextMenu={(e) => e.preventDefault()}
-          >
-            <button
-              ref={pad}
-              type="button"
-              className={styles.pad}
-              aria-label="Yürümek için sürükle"
-            >
-              <i />
-              <i />
-              <i />
-              <i />
-              <span ref={stick} />
-            </button>
-          </div>
-          {locked && !editing && (
-            <>
-              <span className={styles.dot} aria-hidden="true" />
-              <div className={styles.keys}>
-                WASD · Yürü　 Shift · Koş　 M · Plan　 Esc · Çık
-              </div>
-            </>
-          )}
-          {hint && !locked && (
-            <div className={styles.hint}>
-              <span className={styles.mouseHint}>
-                {fallback
-                  ? "Fareyle sürükle · WASD ile yürü"
-                  : "Serbest bakış için tıkla · WASD ile yürü"}
-              </span>
-              <span className={styles.touchHint}>
-                Sol tarafı sürükle ve yürü · Sağda bak
-              </span>
-            </div>
-          )}
-          <nav aria-label="Tur konumu" className={styles.bar}>
-            <button aria-label="Önceki oda" onClick={() => step(-1)}>
-              <ChevronLeft />
-            </button>
-            <button
-              className={styles.room}
-              aria-label="Daire ve oda seç"
-              onClick={showPlan}
-            >
-              <span>
-                <small>
-                  {unitName(room.unit)} &nbsp; · &nbsp; {area(room)}
-                </small>
-                <strong>{room.label}</strong>
-              </span>
-              <ChevronDown />
-            </button>
-            <button aria-label="Sonraki oda" onClick={() => step(1)}>
-              <ChevronRight />
-            </button>
-            <button aria-label="Kat planı" title="Kat planı" onClick={showPlan}>
-              <Plan />
-            </button>
-          </nav>
-          <button
-            className={styles.reset}
-            title="Bakışı sıfırla"
-            aria-label="Bakışı sıfırla"
-            onClick={() => tour.current?.reset()}
-          >
-            <RotateCcw />
-          </button>
-        </>
+        </div>
       )}
       <dialog
         ref={dialog}
@@ -997,29 +1157,39 @@ export default function Interior({
           )}
           {panel === "help" && (
             <>
-              <small>SANAL TUR</small>
+              <small>FPS SANAL TUR · KISAYOLLAR</small>
               <h2>Kontroller</h2>
               <p>
-                <b>Bakış</b> Sahneye tıklayın ve fareyi serbestçe hareket
-                ettirin. Esc ile imleci geri alın. Telefonda sol tarafta
-                istediğiniz noktadan ileri, geri veya yana sürükleyin. Sağ
-                tarafta kaydırarak çevrenize bakın.
+                <b>FPS Dolaşma (Masaüstü)</b> Sahneye tıklayıp fareyle 360°
+                etrafınıza bakın. W A S D ile yürüyün, Shift ile hızlanın. Esc
+                ile imleci serbest bırakın.
               </p>
               <p>
-                <b>Yürüyüş</b> W A S D tuşlarını, yön tuşlarını veya dokunmatik
-                kumandayı kullanın. Shift ile hızlanın. Shift basılıyken zemine
-                tıklayarak da ilerleyebilirsiniz. Mobilyaların içinden
-                geçebilirsiniz.
+                <b>Araç Çubuğu (1–5)</b> 1 Taşı · 2 Kopyala · 3 Sil · 4 Lazer &amp;
+                Ölçüm · 5 Özel Dolap &amp; Cihaz. Tab (veya I) ile 1.168 eşyalık
+                kataloğu, J ile Otomatik Metraj özetini, M ile Kat Planını açın.
               </p>
               <p>
-                <b>Konum</b> Serbest bakışta M tuşuyla veya alttaki oda adına
-                dokunarak kat planını açın. Daire girişleri yaklaşınca açılır.
+                <b>Eşya Düzenleme</b> Düzenleme ekranı açmadan eşyaya bakın —
+                üzerinde yumuşak ışık yanar. Sol Tık veya E ile elinize alın, Q /
+                R ile bakarken ya da taşırken anında 90° döndürün, tekerlekle
+                mesafeyi ayarlayın (Shift+Tekerlek döndürür), Sol Tıkla bırakın
+                (Shift+Tık çoklu yerleştirir), Sağ Tıkla iptal edin. C kopyalar,
+                Del siler, 0 ilk konumuna alır, B önce/sonra karşılaştırır,
+                Ctrl+Z geri alır.
               </p>
               <p>
-                <b>Işık</b> Ay simgesi akşam aydınlatmasına geçer. Galeride
-                güncel 3B turdan alınan görüntüler bulunur.
+                <b>Lazer &amp; 360° Kot</b> 4 ile ölçüm moduna geçin, V ile
+                Ölçüm / İşaret / Duvar Notu / Ok arasında geçiş yapın. L tuşu her
+                araçta 360° yatay kot lazerini açar/kapatır; [ ve ] ile yüksekliği
+                ±10 cm ayarlayın.
               </p>
-              <p>Manzara temsilidir. Model ikinci katla sınırlıdır.</p>
+              <p>
+                <b>Mobil Dokunmatik</b> Sol alttaki çubukla yürüyün, ekranda
+                parmağınızı kaydırarak 360° etrafınıza bakın. Herhangi bir eşyaya
+                dokunduğunuzda hafif ışık yanar ve altta Taşı, 90°, Kopyala ve
+                Sil paneli açılır.
+              </p>
             </>
           )}
           {panel === "gallery" && (
@@ -1032,8 +1202,11 @@ export default function Interior({
                 unoptimized
               />
               <div>
-                <button aria-label="Önceki render" onClick={() => photo(-1)}>
-                  <ChevronLeft />
+                <button
+                  aria-label="Önceki render"
+                  onClick={() => photo(-1)}
+                >
+                  <ArrowLeft />
                 </button>
                 <div>
                   <small>
@@ -1041,8 +1214,11 @@ export default function Interior({
                   </small>
                   <h2>{gallery[image][1]}</h2>
                 </div>
-                <button aria-label="Sonraki render" onClick={() => photo(1)}>
-                  <ChevronRight />
+                <button
+                  aria-label="Sonraki render"
+                  onClick={() => photo(1)}
+                >
+                  <ArrowLeft style={{ transform: "rotate(180deg)" }} />
                 </button>
               </div>
             </>

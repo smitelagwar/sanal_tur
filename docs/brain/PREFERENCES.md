@@ -24,10 +24,11 @@ Bu dosya, Hüseyin Günaydın'ın çalışma tarzını ve ürün beklentilerini 
 ### Ürün ve Kullanıcı Deneyimi
 - **Üç ayrı düzen ayrımı:** Normal turdaki kişisel düzen, canlı görüşme ve bitmiş arşiv birbirinden ayrı kalır.
 - **Pratik saha kullanımı:** "Video kaydı izlemek" yerine ertesi gün dünkü evin içinde serbestçe gezebilme, katmanlı talimat (Elektrik / Dekorasyon / Şantiye) ve önce/sonra karşılaştırması önceliklidir.
+- **İlk bakışta sadelik ve akıcı performans (Kesin):** Lazer, ölçüm ve işaretleme gibi araçlarda çok fazla düğme/seçenek karmaşası istenmez; ilk kez gören birinin bile hiç düşünmeden duvara tıklayıp işaret koyabileceği kadar sade tasarım ve bilgisayarı kasmayan akıcı çalışma esastır.
+- **3B sahnede kutusuz, doğrudan amaca yönelik görsellik (Kesin):** 3B sahne üzerinde `Ç-01`, `N-01`, `Ö-01` gibi siyah kod kutucukları kesinlikle istenmez (kayıt detayı `Kayıtlar` listesinden izlenir). `İşaret` verildiğinde açılır pencere çıkmadan yalnızca saf işaret noktası konmalı, `Not` yazılmak istendiğinde ise siyah kutu olmadan doğrudan duvara yazı yazılmalıdır.
 - **Hafıza disiplini:** Seçici okuma ile gereksiz token harcamadan proje geçmişi korunur; aynı hatalar ve reddedilmiş yaklaşımlar tekrar edilmez.
 
 ## 2. Gözleme Dayalı Muhtemel Tercihler (Kesinleşmemiş — Doğrulandıkça Yukarı Taşınır)
 
-- **Arayüz sadeliği:** Mevcut Sanal Tur arayüzündeki koyu, yarı saydam, 3B sahneyi kapatmayan minimal HUD dili benimsenmiş görünüyor; yeni özelliklerde sahneyi boğan kalabalık panellerden kaçınılması muhtemelen tercih edilir.
 - **Masaüstü + mobil dengesi:** Şantiyede telefon/tablet, ofiste masaüstü kullanımı birlikte düşünüldüğü için dokunmatik ve klavye/fare kontrollerinin eş değer olgunlukta tutulması önemli görünüyor.
 - **Aşamalı ilerleme:** Önce mevcut temeli kusursuz oturtup doğrulamak, ardından tek tek somut özellik eklemek tercih ediliyor.

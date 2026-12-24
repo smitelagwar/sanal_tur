@@ -360,8 +360,11 @@ export function createSofaEnhancer(app: Tour): SofaEnhancerHandle {
         const src = assetBySourceId.get(sourceId(clonePiece));
         if (!src) continue;
 
-        // Hide the low-poly clone mesh and attach our shared high-detail sofa geometry
-        for (const oldMesh of child.children) oldMesh.visible = false;
+        // Hide the low-poly clone mesh and disable its raycast so it never ghost-blocks clicks
+        for (const oldMesh of child.children) {
+          oldMesh.visible = false;
+          oldMesh.raycast = () => {};
+        }
         const enhanced = src.asset.makeGroup(clonePiece);
         enhanced.rotation.z = src.baseYaw;
         child.add(enhanced);
@@ -419,7 +422,7 @@ export function createSofaEnhancer(app: Tour): SofaEnhancerHandle {
       if (key !== entry.lastKey) {
         entry.lastKey = key;
         entry.group.visible = !isHidden;
-        entry.group.position.set(m[0], m[1], z);
+        entry.group.position.set(m[0], m[1], isHidden ? -500 : z);
         entry.group.rotation.z = rot;
         changed = true;
       }

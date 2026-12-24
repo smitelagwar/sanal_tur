@@ -112,3 +112,44 @@ Her gerçek hata veya ortam tuzağı kök nedeni, kalıcı çözümü ve tekrar�
 - **Etkilenen dosyalar:** Yok (ortam kullanım kuralı).
 - **Tekrar önlemi:** AI Studio konteynerinde `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` ile uyumsuz `chrome-headless-shell` sürümü başlatma.
 - **Durum:** `KONTROL ALTINDA`
+
+### H-012 — `"three"` ile `"three/src/Three.js"` karışık importunun `instanceof T.Mesh` kontrolünü bozması
+- **Bölüm:** 3B araç motorları (`src/app/sanal-tur/cabinet-engine.ts`)
+- **Belirti:** `Dolap & Cihaz` modunda duvara tıklandığında hiçbir dolap yerleşmedi ve tüm boşluk ölçümleri boş döndü.
+- **Kök neden:** `tour.ts` ve diğer tüm 3B modüller `"three/src/Three.js"` kullanırken `cabinet-engine.ts` `"three"` import etmişti; Next.js Webpack ikisini ayrı paket olarak derlediği için `o instanceof T.Mesh` her sahne öğesinde `false` döndü.
+- **Uygulanan çözüm:** Import `"three/src/Three.js"` olarak düzeltildi ve tüm nesne kontrolleri `.isMesh`/`.isLine`/`.isLineSegments`/`.isSprite` ile güvenceye alındı.
+- **Etkilenen dosyalar:** `src/app/sanal-tur/cabinet-engine.ts`.
+- **Tekrar önlemi:** Bu projedeki tüm 3B modüller mutlaka `import * as T from "three/src/Three.js"` kullanmalı ve `instanceof T.Mesh` yerine `.isMesh` kontrolü tercih etmelidir.
+- **Doğrulama:** Chromium 3B testinde Vestiyer duvara anında yerleşti ve gerçek cm boşluk ölçümleri (`Tavan +45 cm · Sol 272 cm · Sağ 213 cm`) döndü.
+- **Durum:** `ÇÖZÜLDÜ`
+
+### H-013 — 3B tuval tıklamasının `tour.ts` FPS imleç kilidini (`requestPointerLock`) tetiklemesi
+- **Bölüm:** 3B araç tuval dinleyicileri (`src/app/sanal-tur/cabinet-tools.tsx`)
+- **Belirti:** `Dolap & Cihaz` açıkken duvara tıklamak aynı anda `tour.ts` içindeki `requestPointerLock()` çağrısını tetikleyip üst çubuğu gizledi ve fareyi FPS moduna kilitledi.
+- **Kök neden:** `tour.ts` (korumalı dosya) her kısa (`<= 6 px`) `pointerup` olayında FPS kilidi açar; yeni araç kabarcıklanma (bubble) fazında dinleyici bağladığı için olayı durduramadı.
+- **Uygulanan çözüm:** `laser-tools.tsx` deseniyle birebir aynı yakalama (`capture: true`) fazında `pointerdown`/`pointerup`/`pointercancel`/`lostpointercapture` dinleyicileri eklendi; kısa tıklamalarda (`<= 6 px`) `releasePointerCapture` + `stopImmediatePropagation()` çağrılırken sürüklemede (`> 6 px`) kamera dönüşü korundu.
+- **Etkilenen dosyalar:** `src/app/sanal-tur/cabinet-tools.tsx`.
+- **Tekrar önlemi:** 3B tuval üzerinde tıklama işleyen tüm yeni araçlar dinleyicilerini `capture: true` fazında bağlayıp kısa tıklamalarda `stopImmediatePropagation()` uygulamalıdır.
+- **Doğrulama:** Chromium 3B testinde duvara tıklandıktan sonra `data-locked="false"` kaldı ve üst menü görünürlüğünü korudu.
+- **Durum:** `ÇÖZÜLDÜ`
+
+### H-014 — Hareket ettirilmemiş Selvi mobilyalarının `userData.piece` altında olmaması nedeniyle Dolap çakışmasının kaçırılması
+- **Bölüm:** 3B Dolap & Cihaz çakışma motoru (`src/app/sanal-tur/cabinet-engine.ts`)
+- **Belirti:** Bir dolap veya cihaz doğrudan salon koltuğunun içine/üstüne yerleştirildiğinde yalnızca duvar mesafeleri ölçülüp yeşil "Sığıyor" sonucu dönüyordu.
+- **Kök neden:** Selvi sahnesinde orijinal konumunda duran mobilyalar ayrı `userData.piece` düğümleri yerine bölge geçiş (zone pass) mesh'lerine gömülüdür; `userData.piece` yalnızca editörde taşınmış/kopyalanmış parçalar için üretilir.
+- **Uygulanan çözüm:** `cabinet-engine.ts` içine `layout-data.ts` (`items`) kaynaklı oda mobilya sınır kutuları + canlı `userData.piece` kutuları birlikte tarayan OBB çakışma kontrolü eklendi (`furnitureOverlap` + Türkçe eşya adı); düz halılar (`< 8 cm`) ve tavan armatürleri elendi.
+- **Etkilenen dosyalar:** `src/app/sanal-tur/cabinet-engine.ts`, `src/lib/sanal-tur/cabinet-parametric.ts`, `tests/sanal-tur/cabinet-parametric.test.ts`.
+- **Tekrar önlemi:** Selvi 3B sahnesinde mevcut mobilya yerleşimi veya çakışması kontrol eden araçlar yalnızca `userData.piece` taramakla yetinmemeli, `layout-data.ts` (`items`) verisini canlı taşınan parçalarla birleştirmelidir.
+- **Doğrulama:** `cabinet-parametric.test.ts` (32/32) ve Chromium D10 Salon testinde Gardırop doğrudan koltuk üzerine konduğunda kırmızı `"Kanepe ile çakışıyor — başka duvara alın"` uyarısı görsel olarak doğrulandı.
+- **Durum:** `ÇÖZÜLDÜ`
+
+### H-015 — `?mod=orijinal → Düzenim` geçişinde ilk eylemin `editor.enable(false)`/`editor.load()` ile silinmesi ve asenkron `editor.add()` iptali
+- **Bölüm:** FPS Eşya Düzenleyici (`src/app/sanal-tur/editor-bar.tsx`, `src/app/sanal-tur/library.tsx`, `src/lib/sanal-tur/fps-workspace.ts`)
+- **Belirti:** Ana sayfanın varsayılan `?mod=orijinal` bağlantısından girildiğinde ilk `Sol Tık`, `E`, `Q/R`, `C`, `Del` veya katalog ekleme işlemi hiçbir şey olmamış gibi iptal oluyor; ayrıca başka daireden asenkron yüklenen eşyalar (`editor.add`) elde belirmeden kayboluyordu.
+- **Kök neden:** (1) `ensureEditable()` `onSwitchToPersonal()` tetikleyip hemen `editor` üzerinde işlem yapıyordu; 1 ms sonra `mode` değişikliğiyle çalışan `useEffect` `editor.enable(false)` ve `editor.load(...)` çağırarak başlamış taşıma/ekleme/döndürme işlemini sıfırlıyordu. (2) `editor.add(id)` asenkron paket yüklerken önce `clear()` çağırdığı için React yeniden çiziminde `shouldEnableDirectDragEditor` `false` dönüp `editor.enable(false)` çağırıyor, yükleme bitince `if (!active) return` ile ekleme sessizce iptal oluyordu.
+- **Uygulanan çözüm:** `runEditableAction()` + `pendingActionRef` + `flushPendingAction()` + senkron `liveViewRef` kurularak `?mod=orijinal` veya bulut yüklemesi sırasında gelen ilk eylemler `editor.load()` tamamlandığı anda çalıştırıldı; `addingCountRef` + `startAdd()` + `<Library onAdd={startAdd} />` + `shouldEnableDirectDragEditor(..., pendingAction)` ile asenkron `editor.add()` süresince editörün aktif kalması garanti altına alındı.
+- **Etkilenen dosyalar:** `src/app/sanal-tur/{editor-bar.tsx,library.tsx}`, `src/lib/sanal-tur/fps-workspace.ts`, `tests/sanal-tur/fps-workspace.test.ts`.
+- **Tekrar önlemi:** Salt okunur (`original`) veya asenkron yükleme halinden düzenlemeye geçerken `editor` mutasyonlarını asla `mode` değişimiyle aynı tick'te çalıştırma; daima `load` tamamlanmasını bekle ve asenkron `editor.add()` bitene kadar `editor.enable(false)` çağırma. (Not: Headless Chromium testlerinde `document.pointerLockElement` aktifken `screenshot` çağrısı CDP'de asılı kalabildiği için ekran görüntüsü almadan önce imleç kilidini kapat.)
+- **Doğrulama:** `fps-workspace.test.ts`, `fps-builder.test.ts` ve taze `?mod=orijinal` başlangıçlı Chromium masaüstü (`1280×720`, kilitli + serbest imleç) ve mobil (`390×844`) testlerinde ilk tık/tuşların tamamı doğrulandı.
+- **Durum:** `ÇÖZÜLDÜ`
+

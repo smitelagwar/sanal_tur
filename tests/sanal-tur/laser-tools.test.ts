@@ -10,11 +10,15 @@ import {
   nextItemCode,
   parseSoloStore,
   pickBadgeAnchors,
+  pickItemAlongRay,
+  pushUndoSnapshot,
+  relocateSoloItem,
   segmentLaserHits,
   serializeSoloStore,
   sliceHorizontalPlaneTriangles,
   sliceVerticalPlaneTriangles,
   sweep2DSegments,
+  wallTextScaleMultiplier,
   type LaserRaySample,
   type SoloLaserItem,
   type Vec3,
@@ -393,3 +397,124 @@ test("segmentLaserHits preserves oblique walls and SoloLaserStore preserves endN
   const parsed = parseSoloStore(serializeSoloStore({ schema: "selvi-laser-v1", items: [item] }));
   assert.deepEqual(parsed.items[0].endNormal, [0, 0, -1]);
 });
+
+test("relocateSoloItem moves notes and re-orients wall drawings cleanly onto rotated walls", () => {
+  const note: SoloLaserItem = {
+    id: "n-1",
+    code: "N-01",
+    kind: "note",
+    status: "open",
+    roomId: 10,
+    unit: 10,
+    roomLabel: "Salon",
+    surface: "wall",
+    world: [5.5, 2.0, 1.2],
+    normal: [-1, 0, 0],
+    floorZ: 0,
+    elevationCm: 120,
+    text: "Priz +30 cm",
+    textScale: "lg",
+    color: "#111827",
+    createdAt: "2026-12-22T00:00:00.000Z",
+  };
+
+  const movedNote = relocateSoloItem(note, {
+    world: [3.2, 4.8, 1.55],
+    normal: [0, -1, 0],
+    surface: "wall",
+    floorZ: 0.02,
+    roomId: 11,
+    unit: 10,
+    roomLabel: "Mutfak",
+  });
+  assert.deepEqual(movedNote.world, [3.2, 4.8, 1.55]);
+  assert.deepEqual(movedNote.normal, [0, -1, 0]);
+  assert.equal(movedNote.elevationCm, 153);
+  assert.equal(movedNote.roomLabel, "Mutfak");
+  assert.equal(movedNote.text, "Priz +30 cm");
+  assert.equal(movedNote.textScale, "lg");
+
+  // Drawing on +X wall (normal [1,0,0]) relocated to +Y wall (normal [0,1,0]) stays coplanar at y=4.0
+  const arrowPts = buildSurfaceShapePoints("arrow", [2.0, 1.0, 1.2], [2.0, 1.8, 1.6], [1, 0, 0]);
+  const drawItem: SoloLaserItem = {
+    ...note,
+    id: "d-1",
+    kind: "draw",
+    drawShape: "arrow",
+    world: arrowPts[0],
+    normal: [1, 0, 0],
+    points: arrowPts,
+    text: "",
+  };
+  const movedDraw = relocateSoloItem(drawItem, {
+    world: [3.5, 4.0, 1.4],
+    normal: [0, 1, 0],
+    surface: "wall",
+    floorZ: 0,
+    roomId: 10,
+    unit: 10,
+    roomLabel: "Salon",
+  });
+  assert.ok(movedDraw.points && movedDraw.points.length === arrowPts.length);
+  for (const p of movedDraw.points) {
+    assert.ok(Math.abs(p[1] - 4.0) < 1e-6, `relocated drawing drifted off y=4 plane: ${p[1]}`);
+  }
+});
+
+test("pickItemAlongRay selects wall notes, pins, and drawings accurately while respecting occlusion", () => {
+  const base: SoloLaserItem = {
+    id: "pin-1",
+    code: "N-01",
+    kind: "note",
+    status: "open",
+    roomId: 10,
+    unit: 10,
+    roomLabel: "Salon",
+    surface: "wall",
+    world: [4.0, 0.0, 1.2],
+    normal: [-1, 0, 0],
+    floorZ: 0,
+    elevationCm: 120,
+    text: "",
+    color: "#ef4444",
+    createdAt: "2026-12-22T00:00:00.000Z",
+  };
+  const farNote: SoloLaserItem = {
+    ...base,
+    id: "note-far",
+    world: [7.0, 0.0, 1.2],
+    text: "Arka oda",
+  };
+  const drawLine: SoloLaserItem = {
+    ...base,
+    id: "draw-1",
+    kind: "draw",
+    points: [
+      [4.0, 0.8, 1.0],
+      [4.0, 0.8, 1.8],
+    ],
+    world: [4.0, 0.8, 1.0],
+  };
+
+  // Ray from (0,0,1.2) along +X hits pin-1 directly
+  const hitPin = pickItemAlongRay([base, farNote, drawLine], 10, [0, 0, 1.2], [1, 0, 0], 4.0);
+  assert.equal(hitPin?.id, "pin-1");
+
+  // Ray occluded by a closer wall at 2.5m rejects pin-1 at 4.0m
+  const occluded = pickItemAlongRay([base, farNote], 10, [0, 0, 1.2], [1, 0, 0], 2.5);
+  assert.equal(occluded, null);
+
+  // Ray aimed at middle of vertical drawing hits draw-1
+  const hitDraw = pickItemAlongRay([base, drawLine], 10, [0, 0.8, 1.4], [1, 0, 0], 4.0);
+  assert.equal(hitDraw?.id, "draw-1");
+
+  // Scale multipliers and bounded undo stack
+  assert.ok(wallTextScaleMultiplier("sm") < wallTextScaleMultiplier("md"));
+  assert.ok(wallTextScaleMultiplier("lg") > wallTextScaleMultiplier("md"));
+  let stack: number[] = [];
+  for (let i = 1; i <= 35; i++) stack = pushUndoSnapshot(stack, i, 30);
+  assert.equal(stack.length, 30);
+  assert.equal(stack[0], 6);
+  assert.equal(stack[29], 35);
+});
+

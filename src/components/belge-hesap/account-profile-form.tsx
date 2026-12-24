@@ -56,6 +56,7 @@ export function BelgeAccountProfileForm({
   const [showTc, setShowTc] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+  const [confirmAction, setConfirmAction] = useState<null | "reload" | "back">(null);
   const account = useBelgeAccountOptional();
   const sequence = useRef(0);
   const dirty = JSON.stringify(draft) !== JSON.stringify(saved);
@@ -63,22 +64,22 @@ export function BelgeAccountProfileForm({
   useEffect(() => onDirtyChange(dirty), [dirty, onDirtyChange]);
   useEffect(() => () => onDirtyChange(false), [onDirtyChange]);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (signal?: AbortSignal) => {
     const id = ++sequence.current;
     setStatus("loading"); setError(""); setSuccess("");
     try {
       const response = await fetch("/api/belgeler/hesap/profil", {
-        credentials: "same-origin", cache: "no-store",
+        credentials: "same-origin", cache: "no-store", signal,
       });
       const body = await response.json() as { profile?: BelgeProfile; version?: number; error?: string };
       if (!response.ok) throw new Error(body.error || "Profil yüklenemedi.");
       if (!body.profile || (typeof body.version !== "number" || !Number.isInteger(body.version))) throw new Error("Profil yanıtı geçersiz.");
-      if (id !== sequence.current) return;
+      if (signal?.aborted || id !== sequence.current) return;
       const fresh = asDraft(body.profile);
       setDraft(fresh); setSaved({ ...fresh }); setVersion(body.version as number);
       setStatus("ready");
     } catch (reason) {
-      if (id !== sequence.current) return;
+      if (signal?.aborted || id !== sequence.current) return;
       // A failed profile read must not keep another session's PII on-screen.
       setDraft({ ...EMPTY }); setSaved({ ...EMPTY }); setVersion(null);
       setError(reason instanceof Error ? reason.message : "Profil yüklenemedi.");
@@ -86,9 +87,10 @@ export function BelgeAccountProfileForm({
     }
   }, []);
   useEffect(() => {
+    const abort = new AbortController();
     // Network loading begins asynchronously; avoid cascading synchronous effect state.
-    const timer = window.setTimeout(() => { void load(); }, 0);
-    return () => { window.clearTimeout(timer); ++sequence.current; };
+    const timer = window.setTimeout(() => { void load(abort.signal); }, 0);
+    return () => { window.clearTimeout(timer); abort.abort(); };
   }, [load, userId]);
 
   const update = (key: Key, value: string) => {
@@ -136,7 +138,7 @@ export function BelgeAccountProfileForm({
       {status === "loading" ? <p role="status" className="text-sm text-muted-foreground">Bilgiler yükleniyor...</p> : null}
       {status === "error" || status === "conflict" ? (
         <button type="button" data-testid="belge-hesap-profile-reload" onClick={() => {
-          if (dirty && !window.confirm("Kaydedilmemiş değişiklikler kaybolacak. Yeniden yüklensin mi?")) return;
+          if (dirty) { setConfirmAction("reload"); return; }
           void load();
         }}
           className="flex min-h-11 items-center gap-2 rounded-xl border border-border px-3 text-sm font-semibold">
@@ -180,9 +182,34 @@ export function BelgeAccountProfileForm({
       )) : null}
       {error ? <p role="alert" className="text-sm text-rose-600 dark:text-rose-400">{error}</p> : null}
       {success ? <p role="status" className="text-sm text-emerald-600 dark:text-emerald-400">{success}</p> : null}
+      {confirmAction ? (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-xs">
+          <span>
+            {confirmAction === "reload"
+              ? "Kaydedilmemiş değişiklikler kaybolacak. Yeniden yüklensin mi?"
+              : "Kaydedilmemiş bilgiler silinsin mi?"}
+          </span>
+          <div className="flex gap-2">
+            <button type="button" onClick={() => setConfirmAction(null)}
+              className="min-h-8 rounded-lg border border-border px-2.5 font-semibold">Vazgeç</button>
+            <button type="button" onClick={() => {
+              const action = confirmAction;
+              setConfirmAction(null);
+              if (action === "reload") {
+                void load();
+              } else {
+                onDirtyChange(false);
+                onBack();
+              }
+            }} className="min-h-8 rounded-lg bg-rose-500 px-2.5 font-semibold text-white">
+              {confirmAction === "reload" ? "Yeniden yükle" : "Sil ve çık"}
+            </button>
+          </div>
+        </div>
+      ) : null}
       <div className="flex flex-col-reverse gap-2 sm:flex-row">
         <button type="button" onClick={() => {
-          if (dirty && !window.confirm("Kaydedilmemiş bilgiler silinsin mi?")) return;
+          if (dirty) { setConfirmAction("back"); return; }
           onDirtyChange(false); onBack();
         }} className="min-h-11 rounded-xl border border-border px-4 text-sm font-semibold sm:flex-1">Geri</button>
         <button type="submit" disabled={busy || status !== "ready" || !dirty}

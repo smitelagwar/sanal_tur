@@ -1,43 +1,57 @@
-import { useMemo, useState } from "react";
-import { Search, Plus, X, Undo2 } from "lucide-react";
+"use client";
+
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Plus, Search, Undo2, X } from "lucide-react";
 import type { Tour } from "./tour";
 import { items, type Piece } from "./layout-data";
-import styles from "./tour.module.css";
+import {
+  CATALOG_CATEGORIES,
+  filterCatalogPieces,
+  formatPieceDimsCm,
+  type CatalogCategoryId,
+} from "@/lib/sanal-tur/fps-builder";
+import styles from "./fps-builder.module.css";
 
 // One 13 × 13 atlas rendered with the tour's own materials and geometry.
 function modelKey(p: Piece) {
   const [x, y, z] = p.size.map((n) => Math.round(n * 50));
   return [p.label, Math.max(x, y), Math.min(x, y), z].join("-");
 }
+
 const thumbnails = new Map(
   [...new Set(items.map(modelKey))].map((key, i) => [key, i]),
 );
-const fold = (s: string) =>
-  s
-    .toLocaleLowerCase("tr")
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .replaceAll("ı", "i");
-const categories = [
-  ["", "Tümü"],
-  ["floor", "Zemin"],
-  ["wall", "Duvar"],
-  ["surface", "Aksesuar"],
-  ["ceiling", "Tavan"],
-  ["removed", "Silinenler"],
-];
+
 export function Library({
   editor,
   unit,
+  initialCategory = "all",
+  onAdd,
+  onAfterPick,
 }: {
   editor: Tour["editor"];
   unit: number;
+  initialCategory?: CatalogCategoryId;
+  onAdd?: (id: string) => void;
+  onAfterPick?: () => void;
 }) {
-  const [category, setCategory] = useState("");
+  const [category, setCategory] = useState<CatalogCategoryId>(initialCategory);
   const [text, setText] = useState("");
+  const searchInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    const isDesktopFine =
+      typeof window !== "undefined" &&
+      window.innerWidth >= 768 &&
+      (window.matchMedia?.("(pointer: fine)").matches ?? true);
+    if (isDesktopFine) {
+      searchInputRef.current?.focus();
+    }
+  }, []);
+
   const choices = useMemo(() => {
     const models = new Map<string, Piece>();
-    // Prefer local geometry. Only fetch another apartment for a missing variant.
+    // Prefer current apartment's geometry to avoid extra zone downloads when possible
     for (const p of [...items].sort(
       (a, b) => Number(b.unit === unit) - Number(a.unit === unit),
     )) {
@@ -48,97 +62,140 @@ export function Library({
       a.label.localeCompare(b.label, "tr"),
     );
   }, [unit]);
-  const trash = category === "removed";
-  const shown = (trash ? editor.trash() : choices).filter(
-    (p) =>
-      (!category ||
-        trash ||
-        (p.mode === "rug" ? "floor" : p.mode) === category) &&
-      fold(
-        p.label +
-          (/batarya/.test(p.label) ? " musluk" : "") +
-          (/Avize|Spot|LED|Abajur|sarkıt/.test(p.label)
-            ? " lamba aydınlatma ışık"
-            : "") +
-          (p.label === "Kanepe" ? " koltuk" : ""),
-      ).includes(fold(text.trim())),
+
+  const trashItems = editor.trash();
+  const isTrash = category === "removed";
+  const shown = useMemo(
+    () =>
+      filterCatalogPieces(
+        isTrash ? trashItems : choices,
+        category,
+        text,
+      ),
+    [isTrash, trashItems, choices, category, text],
   );
+
   return (
     <aside
-      className={styles.catalog}
-      aria-label="Mustafa Selvi eşya kütüphanesi"
+      className={styles.catalogDrawer}
+      aria-label="Eşya kataloğu"
       onKeyDown={(e) => {
         e.stopPropagation();
         if (e.key === "Escape") editor.openLibrary();
       }}
     >
-      <header>
+      <div className={styles.catalogHandle} aria-hidden="true" />
+      <header className={styles.catalogHeader}>
         <div>
-          <small>MUSTAFA SELVİ · DAİRE {unit}</small>
-          <h2>Eşya kütüphanesi</h2>
+          <small>DAİRE {unit} · KATALOG</small>
+          <h2>Eşya Ekle</h2>
         </div>
-        <button onClick={editor.openLibrary} aria-label="Kütüphaneyi kapat">
-          <X />
+        <button
+          type="button"
+          className={styles.closeBtn}
+          onClick={editor.openLibrary}
+          aria-label="Kataloğu kapat"
+        >
+          <X size={16} />
         </button>
       </header>
-      <label>
-        <Search />
+
+      <label className={styles.catalogSearch}>
+        <Search aria-hidden="true" />
         <input
+          ref={searchInputRef}
+          type="text"
+          role="searchbox"
           aria-label="Eşya ara"
-          placeholder="Eşya ara"
+          placeholder="Koltuk, masa, dolap, lamba ara..."
           value={text}
           onChange={(e) => setText(e.target.value)}
         />
-      </label>
-      <nav>
-        {categories.map(([id, label]) => (
+        {text && (
           <button
-            key={id}
-            aria-pressed={category === id}
-            onClick={() => setCategory(id)}
+            type="button"
+            className={styles.clearSearch}
+            aria-label="Aramayı temizle"
+            onClick={() => setText("")}
           >
-            {label}
+            <X size={14} />
           </button>
-        ))}
+        )}
+      </label>
+
+      <nav className={styles.catalogTabs} aria-label="Eşya kategorileri">
+        {CATALOG_CATEGORIES.map((cat) => {
+          const isRemovedTab = cat.id === "removed";
+          const label =
+            isRemovedTab && trashItems.length > 0
+              ? `${cat.label} (${trashItems.length})`
+              : cat.label;
+          return (
+            <button
+              key={cat.id}
+              type="button"
+              className={styles.catTab}
+              aria-pressed={category === cat.id}
+              onClick={() => setCategory(cat.id)}
+            >
+              {label}
+            </button>
+          );
+        })}
       </nav>
-      <section>
+
+      <section className={styles.catalogGrid}>
         {shown.map((p) => {
-          const i = thumbnails.get(modelKey(p))!;
+          const idx = thumbnails.get(modelKey(p)) ?? 0;
+          const bx = ((idx % 13) * 100) / 12;
+          const by = (Math.floor(idx / 13) * 100) / 12;
           return (
             <button
               key={p.id}
-              onClick={() =>
-                trash ? editor.restore(p.id) : void editor.add(p.id)
-              }
-              aria-label={p.label + (trash ? " geri getir" : " ekle")}
+              type="button"
+              data-testid="catalog-card"
+              className={styles.catalogCard}
+              onClick={() => {
+                if (isTrash) {
+                  editor.restore(p.id);
+                  editor.openLibrary();
+                } else {
+                  if (onAdd) onAdd(p.id);
+                  else void editor.add(p.id);
+                  onAfterPick?.();
+                }
+              }}
+              aria-label={`${p.label} ${isTrash ? "geri getir" : "ekle"}`}
             >
               <i
+                className={styles.catalogThumb}
                 aria-hidden="true"
-                style={{
-                  backgroundPosition:
-                    ((i % 13) * 100) / 12 +
-                    "% " +
-                    (Math.floor(i / 13) * 100) / 12 +
-                    "%",
-                }}
+                style={{ backgroundPosition: `${bx}% ${by}%` }}
               />
-              <span>
-                {p.label}
-                <small>
-                  {p.size.map((v) => Math.round(v * 100)).join(" × ")} cm
-                </small>
+              <span className={styles.catalogCardTitle}>{p.label}</span>
+              <span className={styles.catalogCardMeta}>
+                <span>{formatPieceDimsCm(p.size)}</span>
+                <span className={styles.catalogCardAction}>
+                  {isTrash ? <Undo2 size={12} /> : <Plus size={12} />}
+                </span>
               </span>
-              {trash ? <Undo2 /> : <Plus />}
             </button>
           );
         })}
         {!shown.length && (
-          <p>{trash ? "Silinen eşya yok." : "Bu aramayla eşleşen eşya yok."}</p>
+          <p className={styles.catalogEmpty}>
+            {isTrash
+              ? "Bu dairede silinen eşya yok."
+              : "Aramanızla eşleşen eşya bulunamadı."}
+          </p>
         )}
       </section>
-      <footer>
-        {shown.length}{" "}
-        {trash ? "eşya · Geri getirmek için seç" : "model · Eklemek için seç"}
+
+      <footer className={styles.catalogFooter}>
+        <span>
+          {shown.length} {isTrash ? "silinen eşya" : "model"}
+        </span>
+        <span>{isTrash ? "Geri getirmek için tıkla" : "Eline almak için tıkla"}</span>
       </footer>
     </aside>
   );

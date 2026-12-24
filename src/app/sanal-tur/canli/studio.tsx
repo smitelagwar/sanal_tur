@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Call } from "./call";
 import type { Selection } from "../editor";
 import Link from "next/link";
@@ -23,7 +23,6 @@ import type { Tour } from "../tour";
 import {
   findPieceAtPoint,
   LaserEngine,
-  type SurfacePick,
 } from "../laser-engine";
 import {
   computeElevation,
@@ -192,6 +191,12 @@ function Workspace({ user, login }: { user?: string; login: () => void }) {
   const library = selection?.library;
   const refreshNow = useRef(() => {});
   const [locked, setLocked] = useState(false);
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const [canvasEl, setCanvasEl] = useState<HTMLCanvasElement | null>(null);
+  const bindCanvas = useCallback((el: HTMLCanvasElement | null) => {
+    canvas.current = el;
+    setCanvasEl(el);
+  }, []);
   useEffect(() => {
     const update = () =>
       setLocked(document.pointerLockElement === canvas.current);
@@ -238,7 +243,6 @@ function Workspace({ user, login }: { user?: string; login: () => void }) {
   const [computedLevel, setComputedLevel] = useState<LevelLaserState | null>(
     null,
   );
-  const [hoverInfo, setHoverInfo] = useState<SurfacePick | null>(null);
   const [hasPendingDraw, setHasPendingDraw] = useState(false);
   const laserEngine = useRef<LaserEngine | null>(null);
   const lastHoverAt = useRef(0);
@@ -247,9 +251,17 @@ function Workspace({ user, login }: { user?: string; login: () => void }) {
   const pen = useRef<Mark["anchor"][]>([]);
   const markDown = useRef<{ id: number; x: number; y: number } | null>(null);
   const importId = useRef("");
-  const canvas = useRef<HTMLCanvasElement>(null),
-    pending = useRef<unknown>(null);
+  const pending = useRef<unknown>(null);
+  const [undo, setUndo] = useState<Snapshot[]>([]),
+    [redo, setRedo] = useState<Snapshot[]>([]);
+  const policyRef = useRef(false);
   const [retry, setRetry] = useState(false);
+  const [confirmTakeover, setConfirmTakeover] = useState(false);
+  const [confirmEndLive, setConfirmEndLive] = useState(false);
+  const [confirmResetDraft, setConfirmResetDraft] = useState(false);
+  const [confirmRemoveAnnId, setConfirmRemoveAnnId] = useState<string | null>(null);
+  const [editingAnn, setEditingAnn] = useState<{ id: string; text: string } | null>(null);
+  const [editingNote, setEditingNote] = useState<{ id: string; text: string } | null>(null);
   const d = state?.document,
     s = d?.[before ? "before" : "after"];
   const live = state?.state === "live",
@@ -269,14 +281,26 @@ function Workspace({ user, login }: { user?: string; login: () => void }) {
   };
   useEffect(() => {
     if (!user) return;
+    let cancelled = false;
     const key = new URLSearchParams(location.search).get("id");
     if (key && /^[a-f0-9-]{36}$/i.test(key)) {
-      setId(key);
-      return;
+      queueMicrotask(() => {
+        if (!cancelled) setId(key);
+      });
+      return () => {
+        cancelled = true;
+      };
     }
     api<typeof list>("")
-      .then(setList)
-      .catch(() => msg("Görüşme listesi alınamadı."));
+      .then((items) => {
+        if (!cancelled) setList(items);
+      })
+      .catch(() => {
+        if (!cancelled) msg("Görüşme listesi alınamadı.");
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [user]);
   useEffect(() => {
     if (!id || !user) return;
@@ -338,13 +362,20 @@ function Workspace({ user, login }: { user?: string; login: () => void }) {
   }, [id, user]);
   useEffect(() => {
     if (!d || !host) return;
+    let cancelled = false;
     const allowed = Object.keys(tools[layer]);
-    setKind((k) =>
-      allowed.includes(k) ||
-      ["measure", "line", "arrow", "circle", "pen"].includes(k)
-        ? k
-        : (allowed[0] as Mark["kind"]),
-    );
+    queueMicrotask(() => {
+      if (cancelled) return;
+      setKind((k) =>
+        allowed.includes(k) ||
+        ["measure", "line", "arrow", "circle", "pen"].includes(k)
+          ? k
+          : (allowed[0] as Mark["kind"]),
+      );
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [d, host, layer]);
   const scope = d?.scope.units.join(",");
   useEffect(() => {
@@ -353,7 +384,9 @@ function Workspace({ user, login }: { user?: string; login: () => void }) {
       first = rooms.find((r) => units.includes(r.unit))!;
     const abort = new AbortController(),
       view = canvas.current;
-    setRoom(first.id);
+    queueMicrotask(() => {
+      if (!abort.signal.aborted) setRoom(first.id);
+    });
     const fail = () => {
       if (!abort.signal.aborted)
         msg("Kayıtlı sahne sürümü yüklenemedi. Başka sürüme geçilmedi.");
@@ -441,7 +474,6 @@ function Workspace({ user, login }: { user?: string; login: () => void }) {
       }
     });
   }
-  const policyRef = useRef(false);
   useEffect(() => {
     if (!id || !user) return;
     const key = "draft-" + user + "-" + id;
@@ -455,8 +487,15 @@ function Workspace({ user, login }: { user?: string; login: () => void }) {
       const draft = JSON.parse(stored);
       pending.current = draft.body;
       policyRef.current = draft.finish;
-      setRetry(true);
-      msg("Kaydedilmemiş işlem var. Tekrar deneyin.");
+      let cancelled = false;
+      queueMicrotask(() => {
+        if (cancelled) return;
+        setRetry(true);
+        msg("Kaydedilmemiş işlem var. Tekrar deneyin.");
+      });
+      return () => {
+        cancelled = true;
+      };
     }
   }, [id, user, host, state?.state]);
   const saveRef = useRef(save);
@@ -507,39 +546,46 @@ function Workspace({ user, login }: { user?: string; login: () => void }) {
       laserEngine.current?.invalidateCache();
       const target = rooms[room - 1];
       if (target && levelMode !== "off") {
-        setLevelOriginXY([target.x, target.y]);
+        const rafId = window.requestAnimationFrame(() => {
+          setLevelOriginXY([target.x, target.y]);
+        });
+        return () => window.cancelAnimationFrame(rafId);
       }
     }
   }, [room, levelMode]);
 
-  // Compute and render 360° Kot Lazeri with real floor elevation inside effect
+  const activeLevel =
+    live && viewer ? remoteLevel : levelMode === "off" ? null : computedLevel;
+
+  // Compute and render 360° Kot Lazeri with real floor elevation coalesced via rAF
   useEffect(() => {
     const engine = laserEngine.current;
     if (!engine) return;
     if (live && viewer) {
-      setComputedLevel(remoteLevel);
       engine.setLevelLaser(remoteLevel);
       return;
     }
     if (levelMode === "off" || !app) {
-      setComputedLevel(null);
       engine.setLevelLaser(null);
       return;
     }
-    const cam = app.cameraState();
-    const ox = levelOriginXY ? levelOriginXY[0] : cam.x;
-    const oy = levelOriginXY ? levelOriginXY[1] : cam.y;
-    const floorZ = engine.sampleFloorZ(ox, oy, 1.0);
-    const nextLevel: LevelLaserState = {
-      mode: levelMode,
-      color: levelColor,
-      origin: [ox, oy, floorZ + levelKotCm / 100],
-      yaw: levelYaw,
-      floorZ,
-      roomId: room,
-    };
-    setComputedLevel(nextLevel);
-    engine.setLevelLaser(nextLevel);
+    const rafId = window.requestAnimationFrame(() => {
+      const cam = app.cameraState();
+      const ox = levelOriginXY ? levelOriginXY[0] : cam.x;
+      const oy = levelOriginXY ? levelOriginXY[1] : cam.y;
+      const floorZ = engine.sampleFloorZ(ox, oy, 1.0);
+      const nextLevel: LevelLaserState = {
+        mode: levelMode,
+        color: levelColor,
+        origin: [ox, oy, floorZ + levelKotCm / 100],
+        yaw: levelYaw,
+        floorZ,
+        roomId: room,
+      };
+      setComputedLevel(nextLevel);
+      engine.setLevelLaser(nextLevel);
+    });
+    return () => window.cancelAnimationFrame(rafId);
   }, [
     app,
     live,
@@ -553,10 +599,9 @@ function Workspace({ user, login }: { user?: string; login: () => void }) {
     room,
   ]);
 
-  // Clear hover telemetry and 3D preview when both marking and hostLaser are inactive
+  // Clear 3D preview when both marking and hostLaser are inactive
   useEffect(() => {
     if (!marking && !hostLaser) {
-      setHoverInfo(null);
       laserEngine.current?.setPreview(null);
     }
   }, [marking, hostLaser]);
@@ -622,8 +667,6 @@ function Workspace({ user, login }: { user?: string; login: () => void }) {
       },
     };
   }
-  const [undo, setUndo] = useState<Snapshot[]>([]),
-    [redo, setRedo] = useState<Snapshot[]>([]);
   function restore(target: Snapshot) {
     if (!s) return;
     const batch: unknown[] = [];
@@ -1112,10 +1155,10 @@ function Workspace({ user, login }: { user?: string; login: () => void }) {
                 : "Canlı izleme"
               : "Salt okunur"}
           </h2>
-          {live && app && canvas.current && (!host || controller) && (
+          {live && app && canvasEl && (!host || controller) && (
             <Call
               app={app}
-              canvas={canvas.current}
+              canvas={canvasEl}
               id={id}
               epoch={state!.epoch}
               host={host}
@@ -1125,7 +1168,7 @@ function Workspace({ user, login }: { user?: string; login: () => void }) {
               select={setLayer}
               refresh={() => refreshNow.current()}
               post={api}
-              levelLaser={host ? computedLevel : undefined}
+              levelLaser={host ? activeLevel : undefined}
               onRemoteLevel={setRemoteLevel}
               onActiveLaser={setActiveLaser}
               hostLaserActive={host && hostLaser}
@@ -1138,8 +1181,6 @@ function Workspace({ user, login }: { user?: string; login: () => void }) {
               : retry
                 ? "Kaydedilmedi"
                 : "Sürüm " + state!.revision}
-            {hoverInfo &&
-              ` · ${hoverInfo.objectLabel ?? SURFACE_LABELS[hoverInfo.surface]} · Kot +${formatCm(hoverInfo.elevationCm)} cm`}
           </p>
           {writable && activeLaser && (
             <div role="status">
@@ -1155,55 +1196,62 @@ function Workspace({ user, login }: { user?: string; login: () => void }) {
               </button>
             </div>
           )}
-          <div className={css.stage}>
+          <div
+            className={css.stage}
+            data-crosshair={marking || hostLaser ? "true" : "false"}
+          >
             <canvas
-              ref={canvas}
+              ref={bindCanvas}
               aria-label="Görüşme sahnesi"
               onPointerMoveCapture={(e) => {
                 if (kind === "pen" && pen.current.length && e.buttons) {
                   e.stopPropagation();
+                  const now = performance.now();
+                  if (now - lastHoverAt.current < 45) return;
+                  lastHoverAt.current = now;
                   annotate(e.clientX, e.clientY);
                   return;
                 }
-                if ((marking || hostLaser) && !e.buttons && laserEngine.current) {
+                // Only run live 2-point preview when an anchor point is already placed (zero idle hover lag)
+                if (
+                  marking &&
+                  point.current &&
+                  !e.buttons &&
+                  laserEngine.current
+                ) {
                   const now = performance.now();
-                  if (now - lastHoverAt.current > 90) {
-                    lastHoverAt.current = now;
-                    const pick = laserEngine.current.pickSurface(
-                      e.clientX,
-                      e.clientY,
-                    );
-                    setHoverInfo(pick);
-                    if (pick) {
-                      const anchorPick = point.current
-                        ? {
-                            world: point.current.world,
-                            normal: point.current.normal,
-                            surface: point.current.surface,
-                            floorZ: pick.floorZ,
-                            elevationCm: computeElevation(
-                              point.current.world,
-                              pick.floorZ,
-                            ).heightCm,
-                            roomId: room,
-                            unit: rooms[room - 1].unit,
-                            faceKey: point.current.faceKey,
-                          }
-                        : null;
-                      const isShape =
-                        kind === "line" || kind === "arrow" || kind === "circle";
-                      laserEngine.current.setPreview({
-                        pick,
-                        color: hostLaser ? "#ff4d2e" : "#38bdf8",
-                        showDropLine: true,
-                        measureFrom:
-                          marking && kind === "measure" ? anchorPick : null,
-                        drawFrom: marking && isShape ? anchorPick : null,
-                        drawShape: isShape ? kind : undefined,
-                      });
-                    } else {
-                      laserEngine.current.setPreview(null);
-                    }
+                  if (now - lastHoverAt.current < 120) return;
+                  lastHoverAt.current = now;
+                  const pick = laserEngine.current.pickSurface(
+                    e.clientX,
+                    e.clientY,
+                  );
+                  if (pick) {
+                    const anchorPick = {
+                      world: point.current.world,
+                      normal: point.current.normal,
+                      surface: point.current.surface,
+                      floorZ: pick.floorZ,
+                      elevationCm: computeElevation(
+                        point.current.world,
+                        pick.floorZ,
+                      ).heightCm,
+                      roomId: room,
+                      unit: rooms[room - 1].unit,
+                      faceKey: point.current.faceKey,
+                    };
+                    const isShape =
+                      kind === "line" || kind === "arrow" || kind === "circle";
+                    laserEngine.current.setPreview({
+                      pick,
+                      color: "#38bdf8",
+                      showDropLine: false,
+                      measureFrom: kind === "measure" ? anchorPick : null,
+                      drawFrom: isShape ? anchorPick : null,
+                      drawShape: isShape ? kind : undefined,
+                    });
+                  } else {
+                    laserEngine.current.setPreview(null);
                   }
                 }
               }}
@@ -1369,29 +1417,36 @@ function Workspace({ user, login }: { user?: string; login: () => void }) {
               </button>
             ))}
           {host && !controller && (
-            <button
-              disabled={busy}
-              onClick={() =>
-                run(async () => {
-                  if (
-                    !confirm(
-                      "Diğer sekmenin yönetimi kapanacak. Devralmak istiyor musunuz?",
-                    )
-                  )
-                    return;
-                  const next = await api<{ host: string }>(
-                    "/" + id + "/takeover",
-                    {
-                      epoch: state!.epoch,
-                    },
-                  );
-                  sessionStorage.setItem("host-" + id, next.host);
-                  location.reload();
-                })
-              }
-            >
-              Yönetimi devral
-            </button>
+            confirmTakeover ? (
+              <span>
+                Diğer sekmenin yönetimi kapanacak.{" "}
+                <button
+                  disabled={busy}
+                  onClick={() => {
+                    setConfirmTakeover(false);
+                    void run(async () => {
+                      const next = await api<{ host: string }>(
+                        "/" + id + "/takeover",
+                        {
+                          epoch: state!.epoch,
+                        },
+                      );
+                      sessionStorage.setItem("host-" + id, next.host);
+                      location.reload();
+                    });
+                  }}
+                >
+                  Devralmayı onayla
+                </button>
+                <button disabled={busy} onClick={() => setConfirmTakeover(false)}>
+                  Vazgeç
+                </button>
+              </span>
+            ) : (
+              <button disabled={busy} onClick={() => setConfirmTakeover(true)}>
+                Yönetimi devral
+              </button>
+            )
           )}
           {id && state?.owner && (!live || controller) && (
             <details>
@@ -1594,114 +1649,87 @@ function Workspace({ user, login }: { user?: string; login: () => void }) {
                   >
                     {label}
                   </button>
-                ))}{" "}
-                <button
-                  type="button"
-                  onClick={() =>
-                    setLevelColor((c) => (c === "green" ? "red" : "green"))
-                  }
-                >
-                  {levelColor === "green" ? "Yeşil lazer" : "Kırmızı lazer"}
-                </button>{" "}
-                <button
-                  type="button"
-                  aria-label="Canlı tur lazer kotu 5 cm azalt"
-                  onClick={() => {
-                    setLevelKotCm((v) =>
-                      Math.max(0, Math.round((v - 5) * 10) / 10),
-                    );
-                    if (levelMode === "off" && app) {
-                      const c = app.cameraState();
-                      setLevelOriginXY([c.x, c.y]);
-                      setLevelYaw(c.yaw);
-                      setLevelMode("horizontal");
-                    }
-                  }}
-                >
-                  -5 cm
-                </button>{" "}
-                <input
-                  type="range"
-                  min={0}
-                  max={275}
-                  step={1}
-                  value={Math.round(levelKotCm)}
-                  aria-label="Canlı tur 360° lazer kotu"
-                  onChange={(e) => {
-                    const v = Number(e.target.value);
-                    setLevelKotCm(v);
-                    if (levelMode === "off" && app) {
-                      const c = app.cameraState();
-                      setLevelOriginXY([c.x, c.y]);
-                      setLevelYaw(c.yaw);
-                      setLevelMode("horizontal");
-                    }
-                  }}
-                />{" "}
-                <button
-                  type="button"
-                  aria-label="Canlı tur lazer kotu 5 cm artır"
-                  onClick={() => {
-                    setLevelKotCm((v) =>
-                      Math.min(275, Math.round((v + 5) * 10) / 10),
-                    );
-                    if (levelMode === "off" && app) {
-                      const c = app.cameraState();
-                      setLevelOriginXY([c.x, c.y]);
-                      setLevelYaw(c.yaw);
-                      setLevelMode("horizontal");
-                    }
-                  }}
-                >
-                  +5 cm
-                </button>{" "}
-                <span>Kot +{formatCm(levelKotCm)} cm</span>{" "}
-                {LEVEL_PRESETS_CM.map((p) => (
-                  <button
-                    key={p.cm}
-                    type="button"
-                    title={p.desc}
-                    onClick={() => {
-                      setLevelKotCm(p.cm);
-                      if (levelMode === "off" && app) {
+                ))}
+                {levelMode !== "off" && (
+                  <>
+                    {" "}
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setLevelColor((c) => (c === "green" ? "red" : "green"))
+                      }
+                    >
+                      {levelColor === "green" ? "Yeşil" : "Kırmızı"}
+                    </button>{" "}
+                    <button
+                      type="button"
+                      aria-label="Canlı tur lazer kotu 5 cm azalt"
+                      onClick={() =>
+                        setLevelKotCm((v) =>
+                          Math.max(0, Math.round((v - 5) * 10) / 10),
+                        )
+                      }
+                    >
+                      -5 cm
+                    </button>{" "}
+                    <input
+                      type="range"
+                      min={0}
+                      max={275}
+                      step={1}
+                      value={Math.round(levelKotCm)}
+                      aria-label="Canlı tur 360° lazer kotu"
+                      onChange={(e) => setLevelKotCm(Number(e.target.value))}
+                    />{" "}
+                    <button
+                      type="button"
+                      aria-label="Canlı tur lazer kotu 5 cm artır"
+                      onClick={() =>
+                        setLevelKotCm((v) =>
+                          Math.min(275, Math.round((v + 5) * 10) / 10),
+                        )
+                      }
+                    >
+                      +5 cm
+                    </button>{" "}
+                    <span>+{formatCm(levelKotCm)} cm</span>{" "}
+                    {LEVEL_PRESETS_CM.filter((p) =>
+                      [30, 110, 210].includes(p.cm),
+                    ).map((p) => (
+                      <button
+                        key={p.cm}
+                        type="button"
+                        title={p.desc}
+                        onClick={() => setLevelKotCm(p.cm)}
+                      >
+                        {p.cm} cm
+                      </button>
+                    ))}{" "}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!app) return;
                         const c = app.cameraState();
                         setLevelOriginXY([c.x, c.y]);
                         setLevelYaw(c.yaw);
-                        setLevelMode("horizontal");
-                      }
-                    }}
-                  >
-                    {p.label}
-                  </button>
-                ))}{" "}
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (!app) return;
-                    const c = app.cameraState();
-                    setLevelOriginXY([c.x, c.y]);
-                    setLevelYaw(c.yaw);
-                    if (levelMode === "off") setLevelMode("horizontal");
-                    msg("360° lazer cihazı mevcut konumunuza kuruldu.");
-                  }}
-                >
-                  Buraya kur
-                </button>{" "}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setLevelYaw((y) => y + Math.PI / 2);
-                    if (levelMode === "off" || levelMode === "horizontal") {
-                      if (levelMode === "off" && app) {
-                        const c = app.cameraState();
-                        setLevelOriginXY([c.x, c.y]);
-                      }
-                      setLevelMode("cross");
-                    }
-                  }}
-                >
-                  90° döndür
-                </button>
+                        msg("360° lazer cihazı mevcut konumunuza kuruldu.");
+                      }}
+                    >
+                      Buraya kur
+                    </button>{" "}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setLevelYaw((y) => y + Math.PI / 2);
+                        if (levelMode === "horizontal") {
+                          setLevelMode("cross");
+                        }
+                      }}
+                    >
+                      90° döndür
+                    </button>
+                  </>
+                )}
               </div>
               {editing && app && (
                 <>
@@ -1831,36 +1859,46 @@ function Workspace({ user, login }: { user?: string; login: () => void }) {
                   Çizimi iptal et
                 </button>
               )}
-              <button
-                disabled={
-                  editing || !!app?.editor.carrying || hasPendingDraw
-                }
-                onClick={() => {
-                  if (point.current || pen.current.length) {
-                    msg("Önce çizimi tamamlayın veya iptal edin.");
-                    return;
+              {confirmEndLive ? (
+                <span>
+                  {s.notes.length} not, {s.places.length} yer.{" "}
+                  {policy === "private"
+                    ? "Yalnız siz görebilirsiniz."
+                    : (policy === "places"
+                        ? "Yalnız kayıtlı yerler"
+                        : "Serbest gezi") +
+                      (state?.members?.length
+                        ? " · " + state.members.map((m) => m.username).join(", ")
+                        : "")}{" "}
+                  <button
+                    disabled={busy}
+                    onClick={() => {
+                      setConfirmEndLive(false);
+                      void save([], true);
+                    }}
+                  >
+                    Bitirmeyi onayla
+                  </button>
+                  <button disabled={busy} onClick={() => setConfirmEndLive(false)}>
+                    Vazgeç
+                  </button>
+                </span>
+              ) : (
+                <button
+                  disabled={
+                    editing || !!app?.editor.carrying || hasPendingDraw
                   }
-                  if (
-                    confirm(
-                      s.notes.length +
-                        " not, " +
-                        s.places.length +
-                        " yer. " +
-                        (policy === "private"
-                          ? "Yalnız siz görebilirsiniz."
-                          : (policy === "places"
-                              ? "Yalnız kayıtlı yerler"
-                              : "Serbest gezi") +
-                            " · " +
-                            state?.members?.map((m) => m.username).join(", ")) +
-                        " Görüşme kapatılsın mı?",
-                    )
-                  )
-                    void save([], true);
-                }}
-              >
-                Görüşmeyi bitir
-              </button>
+                  onClick={() => {
+                    if (point.current || pen.current.length) {
+                      msg("Önce çizimi tamamlayın veya iptal edin.");
+                      return;
+                    }
+                    setConfirmEndLive(true);
+                  }}
+                >
+                  Görüşmeyi bitir
+                </button>
+              )}
             </fieldset>
           )}
           {retry && live && (
@@ -1868,16 +1906,26 @@ function Workspace({ user, login }: { user?: string; login: () => void }) {
               <button onClick={() => save([], policyRef.current)}>
                 Tekrar dene
               </button>
-              <button
-                onClick={() => {
-                  if (confirm("Bekleyen işlem silinsin mi?")) {
-                    sessionStorage.removeItem("draft-" + user + "-" + id);
-                    location.reload();
-                  }
-                }}
-              >
-                Taslağı sil ve yenile
-              </button>
+              {confirmResetDraft ? (
+                <>
+                  <button
+                    onClick={() => {
+                      setConfirmResetDraft(false);
+                      sessionStorage.removeItem("draft-" + user + "-" + id);
+                      location.reload();
+                    }}
+                  >
+                    Silmeyi onayla
+                  </button>
+                  <button onClick={() => setConfirmResetDraft(false)}>
+                    Vazgeç
+                  </button>
+                </>
+              ) : (
+                <button onClick={() => setConfirmResetDraft(true)}>
+                  Taslağı sil ve yenile
+                </button>
+              )}
             </>
           )}
           {s.annotations
@@ -1926,20 +1974,40 @@ function Workspace({ user, login }: { user?: string; login: () => void }) {
                 )}
                 {writable && (
                   <>
-                    <button
-                      onClick={() => {
-                        const value = prompt("İşaret açıklaması", a.text);
-                        if (value !== null)
-                          void save([
-                            {
-                              type: "annotation.upsert",
-                              value: { ...a, text: value },
-                            },
-                          ]);
-                      }}
-                    >
-                      Açıklamayı düzenle
-                    </button>
+                    {editingAnn?.id === a.id ? (
+                      <>
+                        <input
+                          value={editingAnn.text}
+                          aria-label="İşaret açıklaması"
+                          onChange={(e) =>
+                            setEditingAnn({ id: a.id, text: e.target.value })
+                          }
+                        />
+                        <button
+                          onClick={() => {
+                            const nextText = editingAnn.text;
+                            setEditingAnn(null);
+                            void save([
+                              {
+                                type: "annotation.upsert",
+                                value: { ...a, text: nextText },
+                              },
+                            ]);
+                          }}
+                        >
+                          Kaydet
+                        </button>
+                        <button onClick={() => setEditingAnn(null)}>
+                          Vazgeç
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        onClick={() => setEditingAnn({ id: a.id, text: a.text })}
+                      >
+                        Açıklamayı düzenle
+                      </button>
+                    )}
                     <button
                       disabled={!text.trim()}
                       onClick={() =>
@@ -1958,30 +2026,36 @@ function Workspace({ user, login }: { user?: string; login: () => void }) {
                     >
                       Not bağla
                     </button>
-                    <button
-                      onClick={() => {
-                        if (
-                          !confirm(
-                            "İşaret, bağlı notlar ve yerler birlikte silinsin mi?",
-                          )
-                        )
-                          return;
-                        void save([
-                          { type: "annotation.remove", value: a.id },
-                          ...s.notes
-                            .filter((n) => n.annotationId === a.id)
-                            .map((n) => ({ type: "note.remove", value: n.id })),
-                          ...s.places
-                            .filter((n) => n.annotationId === a.id)
-                            .map((n) => ({
-                              type: "place.remove",
-                              value: n.id,
-                            })),
-                        ]);
-                      }}
-                    >
-                      Sil
-                    </button>
+                    {confirmRemoveAnnId === a.id ? (
+                      <>
+                        <button
+                          onClick={() => {
+                            setConfirmRemoveAnnId(null);
+                            void save([
+                              { type: "annotation.remove", value: a.id },
+                              ...s.notes
+                                .filter((n) => n.annotationId === a.id)
+                                .map((n) => ({ type: "note.remove", value: n.id })),
+                              ...s.places
+                                .filter((n) => n.annotationId === a.id)
+                                .map((n) => ({
+                                  type: "place.remove",
+                                  value: n.id,
+                                })),
+                            ]);
+                          }}
+                        >
+                          Silmeyi onayla
+                        </button>
+                        <button onClick={() => setConfirmRemoveAnnId(null)}>
+                          Vazgeç
+                        </button>
+                      </>
+                    ) : (
+                      <button onClick={() => setConfirmRemoveAnnId(a.id)}>
+                        Sil
+                      </button>
+                    )}
                     <button
                       onClick={() =>
                         save([
@@ -2017,17 +2091,39 @@ function Workspace({ user, login }: { user?: string; login: () => void }) {
               {n.text}
               {writable && (
                 <>
-                  <button
-                    onClick={() => {
-                      const value = prompt("Notu düzenle", n.text);
-                      if (value?.trim())
-                        void save([
-                          { type: "note.upsert", value: { ...n, text: value } },
-                        ]);
-                    }}
-                  >
-                    Düzenle
-                  </button>
+                  {editingNote?.id === n.id ? (
+                    <>
+                      <input
+                        value={editingNote.text}
+                        aria-label="Notu düzenle"
+                        onChange={(e) =>
+                          setEditingNote({ id: n.id, text: e.target.value })
+                        }
+                      />
+                      <button
+                        onClick={() => {
+                          const nextText = editingNote.text.trim();
+                          setEditingNote(null);
+                          if (nextText) {
+                            void save([
+                              { type: "note.upsert", value: { ...n, text: nextText } },
+                            ]);
+                          }
+                        }}
+                      >
+                        Kaydet
+                      </button>
+                      <button onClick={() => setEditingNote(null)}>
+                        Vazgeç
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      onClick={() => setEditingNote({ id: n.id, text: n.text })}
+                    >
+                      Düzenle
+                    </button>
+                  )}
                   <button
                     onClick={() => save([{ type: "note.remove", value: n.id }])}
                   >
