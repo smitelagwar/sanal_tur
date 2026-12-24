@@ -56,6 +56,7 @@ import {
 import {
   GUEST_LAYOUT_STORAGE_KEY,
   canPieceRotateInPlace,
+  computeInitialCarryReach,
   countLayoutChanges,
   formatPieceDimsCm,
   formatRelativeClearanceSummary,
@@ -65,6 +66,7 @@ import {
   mountLabel,
   readGuestLayout,
   serializeGuestLayout,
+  shouldBlockCarryWallRotate,
   shouldMultiPlace,
   type FpsTool,
 } from "@/lib/sanal-tur/fps-builder";
@@ -265,6 +267,7 @@ export function EditorBar({
     tool: "move" as FpsTool,
     locked: false,
     carrying: false,
+    forced: false,
     pendingCopy: false,
     selectedPiece: undefined as Selection["piece"],
     inspectedTargetKey: null as string | null,
@@ -283,6 +286,7 @@ export function EditorBar({
       tool: furnitureTool,
       locked,
       carrying: !!view?.carrying,
+      forced: !!view?.forced,
       pendingCopy: !!view?.pendingCopy,
       selectedPiece: view?.piece,
       inspectedTargetKey: activeInspectedKey,
@@ -479,18 +483,50 @@ export function EditorBar({
     [editor, onSwitchToPersonal],
   );
 
+  const applyInitialCarryReach = useCallback(
+    (piece: NonNullable<Selection["piece"]>) => {
+      const cam = app.projection().camera.position;
+      const pos = editor.position(piece);
+      const horizDist = Math.hypot(pos[0] - cam.x, pos[1] - cam.y);
+      const desiredReach = computeInitialCarryReach(piece.mode, horizDist);
+      if (desiredReach !== null) {
+        editor.range(desiredReach - 1.65);
+      }
+    },
+    [app, editor],
+  );
+
+  const pickUpPiece = useCallback(
+    (piece: NonNullable<Selection["piece"]>) => {
+      const targetId = piece.id;
+      runEditableAction(() => {
+        editor.select(targetId);
+        applyInitialCarryReach(piece);
+        playFpsSound("pick");
+      });
+    },
+    [editor, runEditableAction, applyInitialCarryReach],
+  );
+
   // Guard async editor.add() so React re-renders during clear() / await ensure(unit) NEVER call editor.enable(false)
   const startAdd = useCallback(
     (pieceId: string, sound: "copy" | "pick" | null = null) => {
       runEditableAction(() => {
         addingCountRef.current += 1;
-        Promise.resolve(editor.add(pieceId)).finally(() => {
-          addingCountRef.current = Math.max(0, addingCountRef.current - 1);
-        });
+        Promise.resolve(editor.add(pieceId))
+          .then(() => {
+            const live = liveViewRef.current;
+            if (live?.carrying && live.piece) {
+              applyInitialCarryReach(live.piece);
+            }
+          })
+          .finally(() => {
+            addingCountRef.current = Math.max(0, addingCountRef.current - 1);
+          });
         if (sound) playFpsSound(sound);
       });
     },
-    [editor, runEditableAction],
+    [editor, runEditableAction, applyInitialCarryReach],
   );
 
   // Keep editor.active disabled during idle exploration on BOTH desktop and mobile
@@ -574,7 +610,7 @@ export function EditorBar({
     toggleCatalog();
   }, [externalToggleCatalogSeq, toggleCatalog]);
 
-  // Commit carried item cleanly with sound, pulse, and optional Shift Multi-Place stamping
+  // Commit carried item cleanly with sound, pulse, clean empty hands, and optional Shift Multi-Place stamping
   const commitCarry = useCallback(
     (shiftHeld: boolean) => {
       const st = stateRef.current;
@@ -588,6 +624,12 @@ export function EditorBar({
       const keepSpawning = shouldMultiPlace(st.pendingCopy, shiftHeld);
       const placedId = piece.id;
       editor.use();
+      // Clear stale post-drop selection so hands are immediately free and the newly
+      // placed item (e.g. a wall fixture parked on the floor) can be hovered/re-picked right away.
+      if (!keepSpawning && !editor.carrying) {
+        editor.clear();
+        engineRef.current?.invalidateHover();
+      }
       playFpsSound("place");
       engineRef.current?.triggerPulse(
         [pos[0], pos[1], pos[2]],
@@ -747,7 +789,24 @@ export function EditorBar({
       // Q / R: rotate carried/selected piece OR rotate hovered furniture/cabinet in place immediately!
       if (!e.repeat && (e.code === "KeyQ" || e.code === "KeyR")) {
         const delta = e.code === "KeyQ" ? 90 : -90;
-        if (st.carrying || st.selectedPiece) {
+        if (st.carrying && st.selectedPiece) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          if (shouldBlockCarryWallRotate(st.selectedPiece.mode, st.forced)) {
+            playFpsSound("tool");
+            showUndoToast(
+              canPark(st.selectedPiece)
+                ? "Duvar eşyası baktığınız duvara otomatik döner · Zemine bırakmak için T"
+                : "Duvar eşyası baktığınız duvara otomatik döner",
+              false,
+            );
+            return;
+          }
+          editor.rotate(delta);
+          playFpsSound("rotate");
+          return;
+        }
+        if (st.selectedPiece) {
           e.preventDefault();
           e.stopImmediatePropagation();
           editor.rotate(delta);
@@ -762,9 +821,9 @@ export function EditorBar({
             rotateCabinetNow(hit.cabinet, hit.obb, e.code === "KeyQ" ? -1 : 1);
             return;
           }
-          if (!canPieceRotateInPlace(hit.piece, canPark(hit.piece))) {
+          if (!canPieceRotateInPlace(hit.piece, canPark(hit.piece), hit.move)) {
             playFpsSound("invalid");
-            showUndoToast("Bu duvar eşyası yerinde döndürülemez", false);
+            showUndoToast("Duvar eşyası baktığınız duvara otomatik döner · Taşımak için E", false);
             return;
           }
           const targetPiece = hit.piece;
@@ -964,15 +1023,6 @@ export function EditorBar({
           commitCarry(e.shiftKey);
           return;
         }
-        if (st.selectedPiece) {
-          e.preventDefault();
-          e.stopImmediatePropagation();
-          runEditableAction(() => {
-            editor.lift();
-            playFpsSound("pick");
-          });
-          return;
-        }
         const hit = engineRef.current?.getHovered();
         if (hit) {
           e.preventDefault();
@@ -997,24 +1047,51 @@ export function EditorBar({
           } else if (st.tool === "copy") {
             startAdd(hit.piece.id, "copy");
           } else {
-            const targetId = hit.piece.id;
-            runEditableAction(() => {
-              editor.select(targetId);
-              playFpsSound("pick");
-            });
+            pickUpPiece(hit.piece);
           }
+          return;
+        }
+        if (st.selectedPiece) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          const selected = st.selectedPiece;
+          runEditableAction(() => {
+            editor.lift();
+            applyInitialCarryReach(selected);
+            playFpsSound("pick");
+          });
+          return;
         }
       }
     }
 
-    // Shift + Wheel rotates carried furniture 90° smoothly
+    // Shift + Wheel rotates carried furniture 90° smoothly;
+    // Also prevent plain wheel from setting `manual = true` while wall-mounting (which would disable wall-snapping beyond reach).
     function onWheel(e: WheelEvent) {
       const st = stateRef.current;
-      if (!st.active || st.libraryOpen || !st.carrying || !e.shiftKey) return;
-      e.preventDefault();
-      e.stopImmediatePropagation();
-      editor.rotate(e.deltaY > 0 ? -90 : 90);
-      playFpsSound("rotate");
+      if (!st.active || st.libraryOpen || !st.carrying || !st.selectedPiece) return;
+      const wallMounted = shouldBlockCarryWallRotate(st.selectedPiece.mode, st.forced);
+      if (e.shiftKey) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        if (wallMounted) {
+          playFpsSound("tool");
+          showUndoToast(
+            canPark(st.selectedPiece)
+              ? "Duvar eşyası baktığınız duvara otomatik döner · Zemine bırakmak için T"
+              : "Duvar eşyası baktığınız duvara otomatik döner",
+            false,
+          );
+          return;
+        }
+        editor.rotate(e.deltaY > 0 ? -90 : 90);
+        playFpsSound("rotate");
+        return;
+      }
+      if (wallMounted) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+      }
     }
 
     let freeDown: {
@@ -1080,11 +1157,7 @@ export function EditorBar({
         } else if (st.tool === "copy") {
           startAdd(hit.piece.id, "copy");
         } else {
-          const targetId = hit.piece.id;
-          runEditableAction(() => {
-            editor.select(targetId);
-            playFpsSound("pick");
-          });
+          pickUpPiece(hit.piece);
         }
         return;
       }
@@ -1282,6 +1355,8 @@ export function EditorBar({
     duplicateCabinetNow,
     inspectCabinetInPanelNow,
     runEditableAction,
+    pickUpPiece,
+    applyInitialCarryReach,
     startAdd,
     onSelectSlot,
     showUndoToast,
@@ -1507,6 +1582,7 @@ export function EditorBar({
           canRotate: canPieceRotateInPlace(
             hovered.piece,
             canPark(hovered.piece),
+            hovered.move,
           ),
           movedFromOrigin: hoverMoved,
           isCopyPiece: isCopy(hovered.piece),
@@ -1531,6 +1607,7 @@ export function EditorBar({
     locked,
     carrying,
     pendingCopy: !!view?.pendingCopy,
+    wallCarrying: carrying && view?.piece?.mode === "wall" && !view?.forced,
     laserSubTool: laserHud.subTool,
     levelActive,
     cabinetArmed: !!cabinetHud.armedLabel || cabinetHud.moving,
@@ -1561,7 +1638,7 @@ export function EditorBar({
   const mp = activeInspected?.kind === "piece" ? activeInspected.piece : null;
   const mMove = mp ? editor.position(mp) : null;
   const mMoved = mp && mMove ? isPieceMovedFromOrigin(mp, mMove) : false;
-  const mCanRot = mp ? canPieceRotateInPlace(mp, canPark(mp)) : false;
+  const mCanRot = mp ? canPieceRotateInPlace(mp, canPark(mp), mMove ?? undefined) : false;
   const mCab =
     activeInspected?.kind === "cabinet" ? activeInspected.cabinet : null;
   const mCabObb =
@@ -1810,10 +1887,18 @@ export function EditorBar({
                 </span>
               </>
             ) : (
-              <span className={hud.hintItem}>
-                <kbd>Sol Tık</kbd>
-                <span>Bırak</span>
-              </span>
+              <>
+                <span className={hud.hintItem}>
+                  <kbd>Sol Tık</kbd>
+                  <span>Bırak</span>
+                </span>
+                {p.mode === "wall" && canPark(p) && (
+                  <span className={hud.hintItem}>
+                    <kbd>T</kbd>
+                    <span>{view?.forced ? "Duvara tak" : "Zemine al"}</span>
+                  </span>
+                )}
+              </>
             )}
           </span>
         </div>
@@ -2060,7 +2145,7 @@ export function EditorBar({
               </button>
             )}
 
-            {(!wall || canPark(p)) && !locked && (
+            {(!wall || (canPark(p) && !!view?.forced)) && !locked && (
               <>
                 <button
                   type="button"
@@ -2097,7 +2182,7 @@ export function EditorBar({
                 title="Zemin / Duvar geçişi (T)"
                 onClick={editor.park}
               >
-                {view?.forced ? "Duvara hizala" : "Zemine al"}
+                {view?.forced ? "Duvara tak" : "Zemine al"}
               </button>
             )}
 
@@ -2467,13 +2552,10 @@ export function EditorBar({
                     type="button"
                     className={`${hud.mobileActBtn} ${hud.mobileActPrimary}`}
                     onClick={() => {
-                      const targetId = mp.id;
+                      const targetPiece = mp;
                       setInspectedHit(null);
                       engineRef.current?.setPinnedTarget(null);
-                      runEditableAction(() => {
-                        editor.select(targetId);
-                        playFpsSound("pick");
-                      });
+                      pickUpPiece(targetPiece);
                     }}
                   >
                     <Hand size={17} />
@@ -2748,33 +2830,52 @@ export function EditorBar({
                   <span>İptal</span>
                 </button>
 
-                <button
-                  type="button"
-                  className={hud.mobileActBtn}
-                  aria-label="Yaklaştır"
-                  onClick={() => {
-                    editor.range(-0.35);
-                    playFpsSound("tool");
-                  }}
-                >
-                  <Minus size={18} />
-                  <span>Yakın</span>
-                </button>
+                {(!wall || !!view?.forced) && (
+                  <>
+                    <button
+                      type="button"
+                      className={hud.mobileActBtn}
+                      aria-label="Yaklaştır"
+                      onClick={() => {
+                        editor.range(-0.35);
+                        playFpsSound("tool");
+                      }}
+                    >
+                      <Minus size={18} />
+                      <span>Yakın</span>
+                    </button>
 
-                <button
-                  type="button"
-                  className={hud.mobileActBtn}
-                  aria-label="Uzaklaştır"
-                  onClick={() => {
-                    editor.range(0.35);
-                    playFpsSound("tool");
-                  }}
-                >
-                  <Plus size={18} />
-                  <span>Uzak</span>
-                </button>
+                    <button
+                      type="button"
+                      className={hud.mobileActBtn}
+                      aria-label="Uzaklaştır"
+                      onClick={() => {
+                        editor.range(0.35);
+                        playFpsSound("tool");
+                      }}
+                    >
+                      <Plus size={18} />
+                      <span>Uzak</span>
+                    </button>
+                  </>
+                )}
 
-                {(!wall || canPark(p)) && (
+                {canPark(p) && (
+                  <button
+                    type="button"
+                    className={hud.mobileActBtn}
+                    aria-label={view?.forced ? "Duvara tak" : "Zemine al"}
+                    onClick={() => {
+                      editor.park();
+                      playFpsSound("tool");
+                    }}
+                  >
+                    <Columns2 size={17} />
+                    <span>{view?.forced ? "Duvara" : "Zemine"}</span>
+                  </button>
+                )}
+
+                {(!wall || (canPark(p) && !!view?.forced)) && (
                   <button
                     type="button"
                     className={hud.mobileActBtn}
@@ -2800,17 +2901,8 @@ export function EditorBar({
                 </button>
               </div>
 
-              {(canPark(p) || !!group || !!kitchen) && (
+              {(!!group || !!kitchen) && (
                 <div className={hud.mobileSheetExtras}>
-                  {canPark(p) && (
-                    <button
-                      type="button"
-                      className={hud.mobileExtraBtn}
-                      onClick={editor.park}
-                    >
-                      {view?.forced ? "Duvara hizala" : "Zemine al"}
-                    </button>
-                  )}
                   {group && (
                     <button
                       type="button"

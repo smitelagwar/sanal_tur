@@ -1,7 +1,7 @@
 "use client";
 
 import * as T from "three/src/Three.js";
-import { dimensions, radians, type Move, type Piece } from "./layout-data";
+import { parked, radians, type Move, type Piece } from "./layout-data";
 import type { Tour } from "./tour";
 import {
   computeCornerBracketSegments,
@@ -13,6 +13,10 @@ import {
   type WallClearanceRay,
   type WallMountMetrics,
 } from "@/lib/sanal-tur/fps-builder";
+import {
+  LivePieceBoundsCache,
+  resolvePieceWorldVisualBounds,
+} from "@/lib/sanal-tur/live-piece-bounds";
 import type { PlacedCabinet } from "@/lib/sanal-tur/cabinet-parametric";
 import {
   getCabinetWorldObb,
@@ -59,6 +63,7 @@ export type FpsBuilderEngineOptions = {
     tool: FpsTool;
     locked: boolean;
     carrying: boolean;
+    forced?: boolean;
     selectedPiece?: Piece;
     invalid: boolean;
     libraryOpen: boolean;
@@ -236,8 +241,8 @@ function makeBadgeSprite(): {
     tex.needsUpdate = true;
   }
 
-  function setScaleForDistance(camDist: number) {
-    const h = T.MathUtils.clamp(camDist * 0.058, 0.095, 0.195);
+  function setScaleForDistance(spriteDist: number) {
+    const h = T.MathUtils.clamp(spriteDist * 0.044, 0.018, 0.165);
     sprite.scale.set(h * (c.width / c.height), h, 1);
   }
 
@@ -487,9 +492,24 @@ export function createFpsBuilderEngine(
   preSyncMesh.frustumCulled = false;
   root.add(preSyncMesh);
 
+  // Live geometry bounds cache (matches actual kat-*.bin vertices for LED spots, pendants, furniture)
+  const liveBoundsCache = new LivePieceBoundsCache();
+  function syncLiveBounds(inv?: readonly Piece[]) {
+    const list = inv ?? app.editor.inventory();
+    if (list.length > 0) {
+      liveBoundsCache.ensureUnit(scene, list[0].unit, list, (piece) =>
+        app.editor.position(piece),
+      );
+    }
+  }
+
   // Locate editor.ts's live wireframe outline (renderOrder === 500) so invalid colliding placements
-  // still report the real live candidate position instead of snapping back to the original spot.
+  // still report the real live candidate position instead of snapping back to the original spot,
+  // AND so we can shift editor.ts's wireframe cleanly onto live 2.85m LED spot / mesh geometry.
   let editorOutline: T.Object3D | null = null;
+  const shiftedOutlinePos = new T.Vector3(NaN, NaN, NaN);
+  let shiftedOutlineOffset: [number, number, number] = [0, 0, 0];
+
   function getEditorOutline(): T.Object3D | null {
     if (editorOutline && editorOutline.parent === scene) return editorOutline;
     for (const child of scene.children) {
@@ -508,7 +528,15 @@ export function createFpsBuilderEngine(
     if (!outline || !outline.visible) return base;
     const rawDeg = Math.round(T.MathUtils.radToDeg(outline.rotation.z));
     const normDeg = ((rawDeg % 360) + 360) % 360;
-    return [outline.position.x, outline.position.y, outline.position.z, normDeg];
+    const alreadyShifted =
+      Number.isFinite(shiftedOutlinePos.x) &&
+      outline.position.distanceToSquared(shiftedOutlinePos) < 1e-8;
+    return [
+      outline.position.x - (alreadyShifted ? shiftedOutlineOffset[0] : 0),
+      outline.position.y - (alreadyShifted ? shiftedOutlineOffset[1] : 0),
+      outline.position.z - (alreadyShifted ? shiftedOutlineOffset[2] : 0),
+      normDeg,
+    ];
   }
 
   // Scratch vectors/matrix reused across frames (zero allocations inside tick)
@@ -606,13 +634,19 @@ export function createFpsBuilderEngine(
   const centerNdc = new T.Vector2(0, 0);
 
   function buildPieceHoverHit(piece: Piece, move: Move, distanceM: number): PieceHoverHit {
-    const dims = dimensions(piece, move);
+    const visual = resolvePieceWorldVisualBounds(piece, move, liveBoundsCache.map);
     const wallMetrics =
       piece.mode === "wall" ? computeWallMountMetrics(piece, move) : null;
-    const clearances =
-      !wallMetrics && piece.mode !== "ceiling"
-        ? computeWallClearances([move[0], move[1], move[2]], dims, move[3], 2.5)
-        : [];
+    const clearances = !wallMetrics
+      ? computeWallClearances(
+          visual.center,
+          visual.size,
+          move[3],
+          piece.mode === "ceiling" ? 3.5 : 2.5,
+          undefined,
+          piece.mode,
+        )
+      : [];
     return {
       kind: "piece",
       piece,
@@ -633,12 +667,15 @@ export function createFpsBuilderEngine(
     maxDistance: number,
   ): HoverHit | null {
     const inv = app.editor.inventory();
+    syncLiveBounds(inv);
     const pickedPiece = pickPieceByRayObb(
       [ro.x, ro.y, ro.z],
       [rd.x, rd.y, rd.z],
       inv,
       (piece) => app.editor.position(piece),
       maxDistance,
+      undefined,
+      liveBoundsCache.map,
     );
     const cabs = getCabinets ? getCabinets() : [];
     const pickedCab =
@@ -672,7 +709,7 @@ export function createFpsBuilderEngine(
     tapNdc.y = -(((clientY - rect.top) / rect.height) * 2 - 1);
     camera.updateMatrixWorld();
     raycaster.setFromCamera(tapNdc, camera);
-    return pickUnifiedRay(raycaster.ray.origin, raycaster.ray.direction, 10.5);
+    return pickUnifiedRay(raycaster.ray.origin, raycaster.ray.direction, 12.0);
   }
 
   function setPinnedTarget(target: PinnedTarget) {
@@ -736,6 +773,7 @@ export function createFpsBuilderEngine(
     piece: Piece,
     invalid: boolean,
     camMoved: boolean,
+    forcedFloorPark = false,
   ): boolean {
     let changed = false;
     hoverTargetGlow = 0;
@@ -750,23 +788,42 @@ export function createFpsBuilderEngine(
       onHoverChange(null);
     }
 
+    syncLiveBounds();
     const move = resolveLiveCarryMove(piece, invalid);
-    const dims = dimensions(piece, move);
+    const visual = resolvePieceWorldVisualBounds(piece, move, liveBoundsCache.map);
+    const dims = visual.size;
+    const visCenter = visual.center;
     const valid = !invalid;
-    const camDist = Math.hypot(
-      move[0] - camera.position.x,
-      move[1] - camera.position.y,
-      move[2] - camera.position.z,
-    );
 
-    const carryKey = `C|${piece.id}|${move[0].toFixed(3)},${move[1].toFixed(3)},${move[2].toFixed(3)},${move[3]}|${valid ? 1 : 0}`;
+    // Keep editor.ts's wireframe outline tightly aligned to the live visible mesh
+    // (critical for 2.85m LED spots, pendants, and tables with live Z offsets).
+    const outline = getEditorOutline();
+    if (outline && outline.visible) {
+      const [ox, oy, oz] = visual.worldOffset;
+      if (Math.abs(ox) > 0.002 || Math.abs(oy) > 0.002 || Math.abs(oz) > 0.002) {
+        outline.position.set(visCenter[0], visCenter[1], visCenter[2]);
+        outline.scale.set(dims[0] + 0.016, dims[1] + 0.016, Math.max(dims[2], 0.024) + 0.016);
+        outline.updateMatrixWorld(true);
+        shiftedOutlinePos.copy(outline.position);
+        shiftedOutlineOffset = [ox, oy, oz];
+      } else {
+        shiftedOutlinePos.set(NaN, NaN, NaN);
+      }
+    }
+
+    const carryKey = `C|${piece.id}|${visCenter[0].toFixed(3)},${visCenter[1].toFixed(3)},${visCenter[2].toFixed(3)},${move[3]}|${valid ? 1 : 0}|${forcedFloorPark ? 1 : 0}`;
     if (carryKey !== lastVisualKey) {
       lastVisualKey = carryKey;
       const col = valid ? VALID_COLOR : INVALID_COLOR;
       const wallMetrics =
-        piece.mode === "wall" ? computeWallMountMetrics(piece, move) : null;
+        piece.mode === "wall" && !forcedFloorPark
+          ? computeWallMountMetrics(piece, move)
+          : null;
       const isWallMounted = !!wallMetrics;
-      const showFloorGuides = !isWallMounted && piece.mode !== "ceiling";
+      const isCeiling = piece.mode === "ceiling";
+      const isCurtain = piece.label === "Perde";
+      const showFloorGuides = !isWallMounted && !isCeiling && !(forcedFloorPark && invalid);
+      const showCeilingGuides = isCeiling && !isCurtain;
 
       if (isWallMounted && wallMetrics) {
         carryHalo.visible = false;
@@ -777,7 +834,8 @@ export function createFpsBuilderEngine(
 
         const [nx, ny] = wallMetrics.normal;
         const [rx, ry] = wallMetrics.rightTangent;
-        const frameOffset = Math.max(wallMetrics.depthM * 0.5 + 0.008, 0.014);
+        // Hug the back wall mounting surface cleanly so it complements (never duplicates) editor.ts's wireframe
+        const frameOffset = -wallMetrics.depthM * 0.5 + 0.004;
         const frameX = move[0] + nx * frameOffset;
         const frameY = move[1] + ny * frameOffset;
         scratchRight.set(rx, ry, 0);
@@ -840,7 +898,9 @@ export function createFpsBuilderEngine(
 
           slot.badge.sprite.position.set(badgePos[0], badgePos[1], badgePos[2]);
           slot.badge.setLabel(label, theme);
-          slot.badge.setScaleForDistance(camDist);
+          slot.badge.setScaleForDistance(
+            slot.badge.sprite.position.distanceTo(camera.position),
+          );
           slot.badge.sprite.visible = true;
         };
 
@@ -949,33 +1009,37 @@ export function createFpsBuilderEngine(
         }
       } else {
         carryWallGroup.visible = false;
-        const padZ = Math.max(0.015, move[2] - dims[2] * 0.5 + 0.014);
+        const padZ = showCeilingGuides
+          ? Math.min(visCenter[2] + dims[2] * 0.5 - 0.014, 2.836)
+          : Math.max(0.015, visCenter[2] - dims[2] * 0.5 + 0.014);
+        const guideW = Math.max(dims[0], showCeilingGuides || parked(piece, move) ? 0.22 : dims[0]);
+        const guideD = Math.max(dims[1], showCeilingGuides || parked(piece, move) ? 0.22 : dims[1]);
 
-        carryHalo.position.set(move[0], move[1], padZ - 0.002);
+        carryHalo.position.set(visCenter[0], visCenter[1], padZ + (showCeilingGuides ? 0.002 : -0.002));
         carryHalo.rotation.z = radians(move[3]);
-        carryHalo.scale.set(dims[0] + 0.55, dims[1] + 0.55, 1);
+        carryHalo.scale.set(guideW + 0.52, guideD + 0.52, 1);
         carryHaloMat.color.setHex(col);
-        carryHalo.visible = showFloorGuides;
+        carryHalo.visible = showFloorGuides || showCeilingGuides;
 
-        carryPad.position.set(move[0], move[1], padZ);
+        carryPad.position.set(visCenter[0], visCenter[1], padZ);
         carryPad.rotation.z = radians(move[3]);
-        carryPad.scale.set(dims[0] + 0.03, dims[1] + 0.03, 1);
+        carryPad.scale.set(guideW + 0.03, guideD + 0.03, 1);
         carryPadMat.color.setHex(col);
-        carryPad.visible = true;
+        carryPad.visible = showFloorGuides || showCeilingGuides;
 
-        carryBorder.position.set(move[0], move[1], padZ + 0.004);
+        carryBorder.position.set(visCenter[0], visCenter[1], padZ + (showCeilingGuides ? -0.004 : 0.004));
         carryBorder.rotation.z = radians(move[3]);
-        carryBorder.scale.set(dims[0] + 0.03, dims[1] + 0.03, 1);
+        carryBorder.scale.set(guideW + 0.03, guideD + 0.03, 1);
         carryBorderMat.color.setHex(col);
-        carryBorder.visible = true;
+        carryBorder.visible = showFloorGuides || showCeilingGuides;
 
-        carryBrackets.visible = showFloorGuides;
-        if (showFloorGuides) {
+        carryBrackets.visible = showFloorGuides || showCeilingGuides;
+        if (showFloorGuides || showCeilingGuides) {
           const segs = computeCornerBracketSegments(
-            [move[0], move[1], move[2]],
-            dims,
+            visCenter,
+            [guideW, guideD, dims[2]],
             move[3],
-            padZ + 0.012,
+            padZ + (showCeilingGuides ? -0.01 : 0.012),
             0.055,
           );
           carryBracketPos.set(segs);
@@ -984,10 +1048,10 @@ export function createFpsBuilderEngine(
         }
 
         const [fx, fy] = computePieceFrontVector(move[3]);
-        const arrowOffset = dims[1] * 0.5 + 0.25;
+        const arrowOffset = guideD * 0.5 + 0.25;
         frontArrow.position.set(
-          move[0] + fx * arrowOffset,
-          move[1] + fy * arrowOffset,
+          visCenter[0] + fx * arrowOffset,
+          visCenter[1] + fy * arrowOffset,
           padZ + 0.01,
         );
         frontArrow.rotation.z = radians(move[3]);
@@ -995,15 +1059,22 @@ export function createFpsBuilderEngine(
         frontArrow.visible = showFloorGuides;
 
         const clearances =
-          piece.mode !== "ceiling"
-            ? computeWallClearances([move[0], move[1], move[2]], dims, move[3], 2.6)
-            : [];
+          forcedFloorPark && invalid
+            ? []
+            : computeWallClearances(
+                visCenter,
+                dims,
+                move[3],
+                isCeiling ? 3.5 : 2.6,
+                undefined,
+                piece.mode,
+              );
 
         for (let i = 0; i < 3; i++) {
           const slot = clearanceLines[i];
           const ray = i < 2 ? clearances[i] : undefined;
           slot.ticks.visible = false;
-          if (ray && ray.distanceCm >= 2 && ray.distanceCm <= 260) {
+          if (ray && ray.distanceCm >= 2 && ray.distanceCm <= (isCeiling ? 350 : 260)) {
             slot.pos[0] = ray.start[0];
             slot.pos[1] = ray.start[1];
             slot.pos[2] = ray.start[2];
@@ -1016,12 +1087,17 @@ export function createFpsBuilderEngine(
 
             const midX = (ray.start[0] + ray.end[0]) * 0.5;
             const midY = (ray.start[1] + ray.end[1]) * 0.5;
-            slot.badge.sprite.position.set(midX, midY, ray.start[2] + 0.14);
+            const badgeZ = isCeiling
+              ? Math.max(2.0, ray.start[2] - 0.14)
+              : ray.start[2] + 0.14;
+            slot.badge.sprite.position.set(midX, midY, badgeZ);
             slot.badge.setLabel(
               `${ray.distanceCm} cm`,
               valid ? (ray.distanceCm <= 25 ? "edge" : "muted") : "invalid",
             );
-            slot.badge.setScaleForDistance(camDist);
+            slot.badge.setScaleForDistance(
+              slot.badge.sprite.position.distanceTo(camera.position),
+            );
             slot.badge.sprite.visible = true;
           } else {
             slot.line.visible = false;
@@ -1033,7 +1109,7 @@ export function createFpsBuilderEngine(
         carryGroup.updateMatrixWorld(true);
         changed = true;
 
-        const telKey = `F|${piece.id}|${move[3]}|${valid ? 1 : 0}|${clearances
+        const telKey = `F|${piece.id}|${move[3]}|${valid ? 1 : 0}|${forcedFloorPark ? 1 : 0}|${clearances
           .slice(0, 2)
           .map((c) => c.distanceCm)
           .join(",")}`;
@@ -1045,7 +1121,9 @@ export function createFpsBuilderEngine(
     } else if (camMoved && carryGroup.visible) {
       for (const slot of clearanceLines) {
         if (slot.badge.sprite.visible) {
-          slot.badge.setScaleForDistance(camDist);
+          slot.badge.setScaleForDistance(
+            slot.badge.sprite.position.distanceTo(camera.position),
+          );
           changed = true;
         }
       }
@@ -1080,7 +1158,7 @@ export function createFpsBuilderEngine(
       return;
     }
     carryWallGroup.scale.set(1, 1, 1);
-    syncCarryVisuals(st.selectedPiece, st.invalid, true);
+    syncCarryVisuals(st.selectedPiece, st.invalid, true, !!st.forced);
   };
 
   function tick(now: number) {
@@ -1123,7 +1201,7 @@ export function createFpsBuilderEngine(
     // MODE A: Carrying a piece -> luminous floor halo / vertical wall frame + live architectural lasers
     if (st.carrying && st.selectedPiece) {
       carryWallGroup.scale.set(1, 1, 1);
-      if (syncCarryVisuals(st.selectedPiece, st.invalid, camMoved)) {
+      if (syncCarryVisuals(st.selectedPiece, st.invalid, camMoved, !!st.forced)) {
         needsRedraw = true;
       }
       if (needsRedraw) app.redraw();
@@ -1188,7 +1266,7 @@ export function createFpsBuilderEngine(
         }
       } else if (st.locked || pointerInside) {
         raycaster.setFromCamera(st.locked ? centerNdc : pointerNdc, camera);
-        hit = pickUnifiedRay(raycaster.ray.origin, raycaster.ray.direction, 9.0);
+        hit = pickUnifiedRay(raycaster.ray.origin, raycaster.ray.direction, 12.0);
       }
 
       currentHover = hit;
@@ -1213,45 +1291,64 @@ export function createFpsBuilderEngine(
         lastVisualKey = visualKey;
         if (hit) {
           const col = TOOL_GLOW_COLORS[st.tool];
-          const center: [number, number, number] =
-            hit.kind === "piece"
-              ? [hit.move[0], hit.move[1], hit.move[2]]
-              : hit.obb.center;
-          const dims: readonly number[] =
-            hit.kind === "piece"
-              ? dimensions(hit.piece, hit.move)
-              : hit.obb.dims;
-          const rotZ =
-            hit.kind === "piece" ? radians(hit.move[3]) : hit.obb.rotZ;
-          const rotDeg =
-            hit.kind === "piece"
-              ? hit.move[3]
-              : Math.round((hit.obb.rotZ * 180) / Math.PI);
-          const showFloor =
-            hit.kind === "piece"
-              ? hit.piece.mode !== "wall" && hit.piece.mode !== "ceiling"
-              : hit.cabinet.elevationCm <= 12;
+          let center: [number, number, number];
+          let dims: readonly number[];
+          let rotZ: number;
+          let rotDeg: number;
+          let showFloor = false;
+          let showCeiling = false;
 
+          if (hit.kind === "piece") {
+            syncLiveBounds();
+            const visual = resolvePieceWorldVisualBounds(
+              hit.piece,
+              hit.move,
+              liveBoundsCache.map,
+            );
+            center = visual.center;
+            dims = visual.size;
+            rotZ = radians(hit.move[3]);
+            rotDeg = hit.move[3];
+            const isCeiling = hit.piece.mode === "ceiling";
+            const isCurtain = hit.piece.label === "Perde";
+            const isParkedFloor = parked(hit.piece, hit.move);
+            showFloor = !isCeiling && (hit.piece.mode !== "wall" || isParkedFloor);
+            showCeiling = isCeiling && !isCurtain;
+          } else {
+            center = hit.obb.center;
+            dims = hit.obb.dims;
+            rotZ = hit.obb.rotZ;
+            rotDeg = Math.round((hit.obb.rotZ * 180) / Math.PI);
+            showFloor = hit.cabinet.elevationCm <= 12;
+          }
+
+          const rimW = Math.max(dims[0], showCeiling ? 0.14 : dims[0]) + 0.028;
+          const rimD = Math.max(dims[1], showCeiling ? 0.14 : dims[1]) + 0.028;
+          const rimH = Math.max(dims[2], showCeiling ? 0.032 : dims[2]) + 0.028;
           hoverRimShell.position.set(center[0], center[1], center[2]);
           hoverRimShell.rotation.z = rotZ;
-          hoverRimShell.scale.set(dims[0] + 0.028, dims[1] + 0.028, dims[2] + 0.028);
+          hoverRimShell.scale.set(rimW, rimD, rimH);
           hoverRimMat.uniforms.uColor.value.setHex(col);
 
-          const padZ = Math.max(0.014, center[2] - dims[2] * 0.5 + 0.012);
+          const guideW = Math.max(dims[0], showCeiling || showFloor ? 0.24 : dims[0]);
+          const guideD = Math.max(dims[1], showCeiling || showFloor ? 0.24 : dims[1]);
+          const padZ = showCeiling
+            ? Math.min(center[2] + dims[2] * 0.5 - 0.012, 2.838)
+            : Math.max(0.014, center[2] - dims[2] * 0.5 + 0.012);
 
           hoverHalo.position.set(center[0], center[1], padZ);
           hoverHalo.rotation.z = rotZ;
-          hoverHalo.scale.set(dims[0] + 0.62, dims[1] + 0.62, 1);
+          hoverHalo.scale.set(guideW + 0.58, guideD + 0.58, 1);
           hoverHaloMat.color.setHex(col);
-          hoverHalo.visible = showFloor;
+          hoverHalo.visible = showFloor || showCeiling;
 
-          hoverBrackets.visible = showFloor;
-          if (showFloor) {
+          hoverBrackets.visible = showFloor || showCeiling;
+          if (showFloor || showCeiling) {
             const segs = computeCornerBracketSegments(
               center,
-              dims,
+              [guideW, guideD, dims[2]],
               rotDeg,
-              padZ + 0.008,
+              padZ + (showCeiling ? -0.008 : 0.008),
               0.04,
             );
             hoverBracketPos.set(segs);
@@ -1338,6 +1435,7 @@ export function createFpsBuilderEngine(
       pulseMat.dispose();
       preSyncGeo.dispose();
       preSyncMat.dispose();
+      liveBoundsCache.clear();
       app.redraw();
     },
   };

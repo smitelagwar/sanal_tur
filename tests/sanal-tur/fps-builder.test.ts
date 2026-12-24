@@ -194,7 +194,12 @@ test("Hover inspection detects moved pieces, rotation eligibility, and contextua
   assert.equal(canPieceRotateInPlace({ mode: "surface" }, true), true);
   assert.equal(canPieceRotateInPlace({ mode: "wall" }, false), false);
   assert.equal(canPieceRotateInPlace({ mode: "wall" }, true), false);
-  assert.equal(canPieceRotateInPlace({ mode: "ceiling" }, false), false);
+  assert.equal(canPieceRotateInPlace({ mode: "ceiling", label: "Avize" }, false), true);
+  assert.equal(canPieceRotateInPlace({ mode: "ceiling", label: "Spot" }, false), false);
+  assert.equal(
+    canPieceRotateInPlace({ mode: "wall", label: "Musluk", size: [0.1, 0.1, 0.1] }, true, [1, 2, 0.062, 0]),
+    true,
+  );
 
   const movedFloorLocked = getHoverQuickActions({
     tool: "move",

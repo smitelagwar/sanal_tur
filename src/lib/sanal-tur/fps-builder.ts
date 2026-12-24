@@ -10,6 +10,10 @@ import {
   type Move,
   type Piece,
 } from "@/app/sanal-tur/layout-data";
+import {
+  resolvePieceWorldVisualBounds,
+  type LivePieceOffset,
+} from "./live-piece-bounds";
 
 export type FpsTool = "move" | "copy" | "delete";
 
@@ -203,6 +207,7 @@ export function computeWallClearances(
   angleDeg: number,
   maxDistanceM = 4.5,
   wallBoxes: readonly (readonly number[])[] = walls,
+  mode?: Piece["mode"],
 ): WallClearanceRay[] {
   const rad = radians(angleDeg);
   const c = Math.abs(Math.cos(rad));
@@ -221,7 +226,10 @@ export function computeWallClearances(
   const maxY = center[1] + halfY;
   const minZ = center[2] - halfZ;
   const maxZ = center[2] + halfZ;
-  const guideZ = Math.max(0.04, Math.min(minZ + 0.04, 2.4));
+  const isCeiling = mode === "ceiling";
+  const guideZ = isCeiling
+    ? Math.max(0.04, Math.min(maxZ - 0.015, 2.82))
+    : Math.max(0.04, Math.min(minZ + 0.04, 2.4));
 
   let bestPosX = maxDistanceM;
   let bestNegX = maxDistanceM;
@@ -233,8 +241,13 @@ export function computeWallClearances(
     const bMinX = b[0], bMinY = b[1], bMinZ = b[2];
     const bMaxX = b[3], bMaxY = b[4], bMaxZ = b[5];
 
-    // Wall must overlap the piece vertically (or span floor-to-ceiling near guideZ)
-    if (bMaxZ <= minZ + 0.02 || bMinZ >= maxZ + 0.25) continue;
+    // Ceiling fixtures measure against the room's upper wall enclosure (z=2.1..2.5m),
+    // even when LED spots sit flush at the 2.85m exposed-beam slab.
+    if (isCeiling) {
+      if (bMaxZ < 2.15 || bMinZ > 2.45) continue;
+    } else if (bMaxZ <= minZ + 0.02 || bMinZ >= maxZ + 0.25) {
+      continue;
+    }
 
     // +X / -X rays require Y overlap with the piece footprint
     if (bMaxY > minY + 0.02 && bMinY < maxY - 0.02) {
@@ -733,7 +746,7 @@ export function rayObbDistance(
   center: readonly [number, number, number],
   size: readonly number[],
   angleDeg: number,
-  pad = 0.012,
+  pad: number | readonly [number, number, number] = 0.012,
 ): number {
   const a = -radians(angleDeg);
   const c = Math.cos(a);
@@ -749,31 +762,53 @@ export function rayObbDistance(
   const ldx = dirVec[0] * c - dirVec[1] * s;
   const ldy = dirVec[0] * s + dirVec[1] * c;
 
-  const hx = (size[0] ?? 0) * 0.5 + pad;
-  const hy = (size[1] ?? 0) * 0.5 + pad;
-  const hz = (size[2] ?? 0) * 0.5 + pad;
+  const padX = typeof pad === "number" ? pad : pad[0];
+  const padY = typeof pad === "number" ? pad : pad[1];
+  const padZ = typeof pad === "number" ? pad : pad[2];
+
+  const hx = (size[0] ?? 0) * 0.5 + padX;
+  const hy = (size[1] ?? 0) * 0.5 + padY;
+  const hz = (size[2] ?? 0) * 0.5 + padZ;
 
   return rayAabbDistance(lx, ly, rz, ldx, ldy, dirVec[2], -hx, -hy, -hz, hx, hy, hz);
 }
 
+function pointInsideBoxWithMargin(
+  pt: readonly [number, number, number],
+  box: readonly number[],
+  margin: number,
+): boolean {
+  return (
+    pt[0] >= box[0] - margin &&
+    pt[0] <= box[3] + margin &&
+    pt[1] >= box[1] - margin &&
+    pt[1] <= box[4] + margin &&
+    pt[2] >= box[2] - margin &&
+    pt[2] <= box[5] + margin
+  );
+}
+
 /**
- * Ultra-fast (~0.04 ms) pure-math wall-occluded Ray–OBB furniture picker.
- * - Never traverses 400k+ WebGL triangles on the CPU main thread.
- * - Occludes pieces behind architectural walls.
- * - Ignores deleted pieces (`z < -10`).
- * - Gives small tabletop `surface` accessories a 6 cm priority boost over supporting tables
- *   and yields `rug` by 5 cm to furniture standing on top of it (solving a classic House Flipper UX issue).
+ * Ultra-fast (~0.05 ms) pure-math wall-occluded Ray–OBB furniture & fixture picker.
+ * - Uses live runtime geometry bounds (`liveBounds`) so ceiling LED spots at 2.85m,
+ *   pendants, and furniture always match their actual visible 3D meshes.
+ * - Occludes pieces in OTHER rooms behind solid walls, while never falsely occluding
+ *   recessed wall fixtures or floor-parked items inside walkable alcove boxes (e.g. WC/Mutfak).
+ * - Gives thin ceiling fixtures (`Spot`, `LED panel`), compact wall/parked fixtures
+ *   (`Musluk`, `Priz`, `Anahtar`), and tabletop `surface` accessories generous hit boxes
+ *   and clean priority over supporting tables, floors, and rugs.
  */
 export function pickPieceByRayObb(
   rayOrigin: readonly [number, number, number],
   rayDir: readonly [number, number, number],
   pieces: readonly Piece[],
   getPosition: (p: Piece) => Move,
-  maxRange = 9.0,
+  maxRange = 12.0,
   wallBoxes: readonly (readonly number[])[] = walls,
+  liveBounds?: ReadonlyMap<string, LivePieceOffset>,
 ): { piece: Piece; distance: number; move: Move } | null {
-  // 1. Find nearest architectural wall hit along the ray for occlusion
-  let wallDist = maxRange;
+  // 1. Collect all wall boxes intersected by the ray along [0, maxRange]
+  const wallHits: { dist: number; box: readonly number[] }[] = [];
   for (let i = 0; i < wallBoxes.length; i++) {
     const b = wallBoxes[i];
     const d = rayAabbDistance(
@@ -790,10 +825,12 @@ export function pickPieceByRayObb(
       b[4],
       b[5],
     );
-    if (d < wallDist) wallDist = d;
+    if (d < maxRange) {
+      wallHits.push({ dist: d, box: b });
+    }
   }
 
-  // 2. Test live OBBs of visible furniture pieces in the current apartment
+  // 2. Test live OBBs of visible furniture & fixture pieces in the current apartment
   let bestPiece: Piece | null = null;
   let bestMove: Move | null = null;
   let bestDist = Infinity;
@@ -804,25 +841,62 @@ export function pickPieceByRayObb(
     const move = getPosition(piece);
     if (!move || move[2] < -10) continue;
 
-    const dims = dimensions(piece, move);
-    const pad = piece.mode === "surface" ? 0.025 : piece.mode === "wall" ? 0.02 : 0.01;
+    const visual = resolvePieceWorldVisualBounds(piece, move, liveBounds);
+    const dims = visual.size;
+    const maxDim = Math.max(dims[0], dims[1], dims[2]);
+    const isThinCeiling = piece.mode === "ceiling" && dims[2] < 0.08;
+    const isCompactFixture = maxDim <= 0.28;
+    const isParked = parked(piece, move);
+
+    const pad: number | readonly [number, number, number] = isThinCeiling
+      ? [0.06, 0.06, 0.05]
+      : piece.mode === "ceiling"
+        ? [0.035, 0.035, 0.035]
+        : isCompactFixture
+          ? [0.048, 0.048, 0.048]
+          : piece.mode === "surface"
+            ? 0.035
+            : piece.mode === "wall"
+              ? 0.025
+              : 0.012;
+
     const hitDist = rayObbDistance(
       rayOrigin,
       rayDir,
-      [move[0], move[1], move[2]],
+      visual.center,
       dims,
       move[3],
       pad,
     );
     if (hitDist === Infinity || hitDist > maxRange) continue;
-    // Allow wall-mounted items slightly embedded on the wall face (+0.08m tolerance)
-    const wallTol = piece.mode === "wall" ? 0.09 : 0.03;
-    if (hitDist > wallDist + wallTol) continue;
 
-    // Tabletop accessories win cleanly over the table right underneath them; rugs yield to standing furniture
+    // Wall occlusion: ignore walls that contain the piece itself (recessed wall fixtures
+    // or floor-parked items in walkable WC/Mutfak alcove zones) or contain the camera eye.
+    const wallTol = piece.mode === "wall" || isThinCeiling ? 0.09 : 0.035;
+    let occluded = false;
+    for (let w = 0; w < wallHits.length; w++) {
+      const wh = wallHits[w];
+      if (wh.dist >= hitDist - wallTol) continue;
+      if (
+        pointInsideBoxWithMargin(visual.center, wh.box, 0.06) ||
+        pointInsideBoxWithMargin(rayOrigin, wh.box, 0.04)
+      ) {
+        continue;
+      }
+      occluded = true;
+      break;
+    }
+    if (occluded) continue;
+
+    // Small fixtures, ceiling spots, parked items, and tabletop accessories win cleanly
+    // over larger surrounding furniture, floors, and rugs.
     let score = hitDist;
-    if (piece.mode === "surface") score -= 0.06;
-    else if (piece.mode === "rug") score += 0.05;
+    if (isParked && isCompactFixture) score -= 0.14;
+    else if (isThinCeiling) score -= 0.1;
+    else if (piece.mode === "wall" && isCompactFixture) score -= 0.1;
+    else if (piece.mode === "surface") score -= 0.08;
+    else if (piece.mode === "ceiling") score -= 0.04;
+    else if (piece.mode === "rug") score += 0.08;
 
     if (score < bestScore) {
       bestScore = score;
@@ -927,19 +1001,66 @@ export function isPieceMovedFromOrigin(
 
 /**
  * Returns true when a piece supports 90° rotation in place.
- * Wall-mounted pieces (Anahtar, Priz, Tablo, Kombi, Üst dolap) and ceiling fixtures
- * cannot rotate 90° in place while mounted — they must be picked up (and parked via T if parkable).
+ * Floor furniture, rugs, tabletop accessories, and ceiling fixtures (Avize, Perde,
+ * LED panel, Antre sarkıtı) rotate cleanly in place. Wall-mounted fixtures auto-align
+ * to whichever wall you aim at when carried, and circular LED Spots are symmetric.
  */
 export function canPieceRotateInPlace(
-  piece: Pick<Piece, "mode">,
+  piece: Pick<Piece, "mode"> & { label?: string; size?: readonly number[] },
   _parkable = false,
+  currentMove?: Move,
 ): boolean {
   void _parkable;
+  if (piece.mode === "ceiling") {
+    return piece.label !== "Spot";
+  }
+  if (piece.mode === "wall" && currentMove && piece.size) {
+    return parked(piece as Piece, currentMove);
+  }
   return (
     piece.mode === "floor" ||
     piece.mode === "rug" ||
     piece.mode === "surface"
   );
+}
+
+/**
+ * Returns true when pressing Q/R while carrying should NOT call `editor.rotate()`,
+ * because `editor.ts` flips `free = true` on carried wall items (disabling wall snapping
+ * and dropping them onto the floor). Wall items auto-rotate to any wall face you look at
+ * unless the user explicitly pressed T ("Zemine al") to park them on the floor.
+ */
+export function shouldBlockCarryWallRotate(
+  pieceMode: Piece["mode"],
+  forcedFloorPark: boolean,
+): boolean {
+  return pieceMode === "wall" && !forcedFloorPark;
+}
+
+/**
+ * Computes the desired initial `editor.range` reach (in meters) right after `editor.select()`
+ * or `editor.add()` starts carrying a piece (which defaults to `reach = 1.65 m`).
+ * - Ceiling fixtures (`Spot`, `LED panel`, `Avize`, `Antre sarkıtı`, `Perde`) use `5.5 m`
+ *   so aiming anywhere across the ceiling tracks 1:1 under the crosshair across the room.
+ * - Wall and surface pieces return `null` to keep `manual = false` so automatic wall-snapping
+ *   and counter/tabletop-snapping work at any distance.
+ * - Distant floor/rug pieces (> 2.1 m) keep their natural pickup distance (clamped to 4.2 m)
+ *   so they never jump into the player's face.
+ */
+export function computeInitialCarryReach(
+  pieceMode: Piece["mode"],
+  horizontalDistanceM?: number,
+): number | null {
+  if (pieceMode === "ceiling") return 5.5;
+  if (pieceMode === "wall" || pieceMode === "surface") return null;
+  if (
+    typeof horizontalDistanceM === "number" &&
+    Number.isFinite(horizontalDistanceM) &&
+    horizontalDistanceM > 2.1
+  ) {
+    return Math.min(4.2, horizontalDistanceM);
+  }
+  return null;
 }
 
 export type HoverActionHint = {

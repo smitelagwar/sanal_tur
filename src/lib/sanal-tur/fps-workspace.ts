@@ -239,6 +239,7 @@ export function getDesktopShortcutHints(params: {
   locked: boolean;
   carrying: boolean;
   pendingCopy: boolean;
+  wallCarrying?: boolean;
   laserSubTool: LaserSubTool;
   levelActive: boolean;
   cabinetArmed: boolean;
@@ -254,6 +255,20 @@ export function getDesktopShortcutHints(params: {
   }
 
   if (params.carrying) {
+    if (params.wallCarrying) {
+      const wallHints: ShortcutHintItem[] = [
+        { key: "Sol Tık", label: "Bırak" },
+      ];
+      if (params.pendingCopy) {
+        wallHints.push({ key: "Shift+Tık", label: "Çoklu" });
+      }
+      wallHints.push(
+        { key: "T", label: "Zemine Al" },
+        { key: "M", label: "Plan" },
+        { key: "Sağ Tık", label: "İptal" },
+      );
+      return wallHints;
+    }
     if (params.pendingCopy) {
       return [
         { key: "Sol Tık", label: "Bırak" },
