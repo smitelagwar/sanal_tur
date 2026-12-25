@@ -10,7 +10,15 @@ export type WorkspaceSlot = "move" | "copy" | "delete" | "laser" | "cabinet";
 
 export type LaserSubTool = "measure" | "pin" | "note" | "draw";
 
-export type WorkspaceOverlay = "none" | "catalog" | "metraj" | "plan" | "help" | "gallery";
+export type WorkspaceOverlay =
+  | "none"
+  | "catalog"
+  | "metraj"
+  | "plan"
+  | "help"
+  | "gallery"
+  | "dollhouse"
+  | "cinema";
 
 export type ShortcutAction =
   | { type: "slot"; slot: WorkspaceSlot }
@@ -18,6 +26,8 @@ export type ShortcutAction =
   | { type: "toggle-metraj" }
   | { type: "toggle-plan" }
   | { type: "toggle-help" }
+  | { type: "toggle-dollhouse" }
+  | { type: "toggle-cinema" }
   | { type: "toggle-level" }
   | { type: "step-level"; deltaCm: number }
   | { type: "cycle-laser-subtool" }
@@ -144,6 +154,12 @@ export function resolveWorkspaceShortcut(
     if (input.overlay === "help" && (input.code === "KeyH" || input.key === "?")) {
       return { type: "toggle-help" };
     }
+    if (input.overlay === "dollhouse" && input.code === "KeyO") {
+      return { type: "toggle-dollhouse" };
+    }
+    if (input.overlay === "cinema" && input.code === "KeyP") {
+      return { type: "toggle-cinema" };
+    }
     return null;
   }
 
@@ -165,6 +181,10 @@ export function resolveWorkspaceShortcut(
       return { type: "toggle-metraj" };
     case "KeyM":
       return { type: "toggle-plan" };
+    case "KeyO":
+      return { type: "toggle-dollhouse" };
+    case "KeyP":
+      return { type: "toggle-cinema" };
     case "KeyL":
       return { type: "toggle-level" };
     case "KeyN":

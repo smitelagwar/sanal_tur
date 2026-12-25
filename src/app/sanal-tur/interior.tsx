@@ -5,11 +5,13 @@ import Image from "next/image";
 import Link from "next/link";
 import {
   ArrowLeft,
+  Box,
   ChevronDown,
   CircleHelp,
   Expand,
   Images,
   Moon,
+  Play,
   Share2,
   Sun,
   X,
@@ -40,6 +42,13 @@ import { LaserTools, type LaserFpsHudState } from "./laser-tools";
 import { CabinetTools, type CabinetFpsHudState } from "./cabinet-tools";
 import { MetrajPanel } from "./metraj-panel";
 import { TourShareModal } from "./share-modal";
+import { DollhouseOverlay } from "./dollhouse-overlay";
+import { CinemaOverlay } from "./cinema-overlay";
+import type {
+  CinemaPoseSample,
+  CinemaStop,
+  DollhouseScope,
+} from "@/lib/sanal-tur/dollhouse-cinema";
 import type { PublicShareContext } from "@/lib/sanal-tur/share";
 import type { CabinetBridge } from "@/lib/sanal-tur/cabinet-bridge";
 import styles from "./tour.module.css";
@@ -167,6 +176,7 @@ export default function Interior({
   initialNight = false,
   returnHref = "/sanal-tur",
   publicShare,
+  initialView = "walk",
 }: {
   project?: TourProject;
   rooms: Room[];
@@ -180,6 +190,7 @@ export default function Interior({
   projectTitle?: string;
   projectFloor?: string;
   publicShare?: PublicShareContext;
+  initialView?: "walk" | "dollhouse" | "cinema";
 }) {
   const first = useMemo(
     () =>
@@ -212,6 +223,13 @@ export default function Interior({
   const [slot, setSlot] = useState<WorkspaceSlot>("move");
   const [metrajOpen, setMetrajOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
+  const [dollhouseOpen, setDollhouseOpen] = useState(
+    initialView === "dollhouse",
+  );
+  const [cinemaOpen, setCinemaOpen] = useState(initialView === "cinema");
+  const [cinemaScope, setCinemaScope] = useState<DollhouseScope>("unit");
+  const [cinemaUnit, setCinemaUnit] = useState<number>(first.unit);
+  const cinemaPoseRef = useRef<CinemaPoseSample | null>(null);
   const [catalogOpen, setCatalogOpen] = useState(false);
   const [mobileSheetOpen, setMobileSheetOpen] = useState(false);
   const [catalogToggleSeq, setCatalogToggleSeq] = useState(0);
@@ -329,6 +347,47 @@ export default function Interior({
     };
   }, [app]);
 
+  // Non-invasive cinematic camera pose override via scene.onBeforeRender (zero edits to protected tour.ts)
+  useEffect(() => {
+    if (!app) return;
+    const { camera: tourCamera, scene } = app.projection();
+    const prevOnBeforeRender = scene.onBeforeRender;
+    scene.onBeforeRender = function (
+      renderer,
+      sc,
+      cam,
+      geometry,
+      material,
+      group,
+    ) {
+      if (prevOnBeforeRender) {
+        prevOnBeforeRender.call(
+          this,
+          renderer,
+          sc,
+          cam,
+          geometry,
+          material,
+          group,
+        );
+      }
+      const pose = cinemaPoseRef.current;
+      if (pose && cam === tourCamera) {
+        cam.position.set(pose.x, pose.y, pose.z);
+        cam.lookAt(
+          pose.x + Math.sin(pose.yaw),
+          pose.y + Math.cos(pose.yaw),
+          pose.z + Math.tan(pose.pitch),
+        );
+        cam.updateMatrixWorld(true);
+        cam.matrixWorldInverse.copy(cam.matrixWorld).invert();
+      }
+    };
+    return () => {
+      scene.onBeforeRender = prevOnBeforeRender;
+    };
+  }, [app]);
+
   // Load read-only version snapshot in version mode (ZERO writes)
   useEffect(() => {
     if (activeMode !== "version" || !versionId) return;
@@ -424,17 +483,21 @@ export default function Interior({
       }
 
       const overlay: WorkspaceOverlay =
-        panel === "plan"
-          ? "plan"
-          : panel === "help"
-            ? "help"
-            : panel === "gallery"
-              ? "gallery"
-              : metrajOpen
-                ? "metraj"
-                : catalogOpen
-                  ? "catalog"
-                  : "none";
+        dollhouseOpen
+          ? "dollhouse"
+          : cinemaOpen
+            ? "cinema"
+            : panel === "plan"
+              ? "plan"
+              : panel === "help"
+                ? "help"
+                : panel === "gallery"
+                  ? "gallery"
+                  : metrajOpen
+                    ? "metraj"
+                    : catalogOpen
+                      ? "catalog"
+                      : "none";
 
       const allowTabCloseCatalog =
         overlay === "catalog" && event.code === "Tab";
@@ -548,6 +611,39 @@ export default function Interior({
           }
           break;
         }
+        case "toggle-dollhouse": {
+          if (dollhouseOpen) {
+            setDollhouseOpen(false);
+          } else {
+            if (document.pointerLockElement) document.exitPointerLock();
+            if (tour.current?.editor.carrying) tour.current.editor.clear();
+            cinemaPoseRef.current = null;
+            setCinemaOpen(false);
+            setPanel(null);
+            setMetrajOpen(false);
+            setShareOpen(false);
+            setDollhouseOpen(true);
+          }
+          break;
+        }
+        case "toggle-cinema": {
+          if (cinemaOpen) {
+            cinemaPoseRef.current = null;
+            setCinemaOpen(false);
+            tour.current?.redraw();
+          } else {
+            if (document.pointerLockElement) document.exitPointerLock();
+            if (tour.current?.editor.carrying) tour.current.editor.clear();
+            setDollhouseOpen(false);
+            setPanel(null);
+            setMetrajOpen(false);
+            setShareOpen(false);
+            setCinemaScope("unit");
+            setCinemaUnit(room.unit);
+            setCinemaOpen(true);
+          }
+          break;
+        }
       }
     };
 
@@ -557,6 +653,8 @@ export default function Interior({
     panel,
     metrajOpen,
     shareOpen,
+    dollhouseOpen,
+    cinemaOpen,
     catalogOpen,
     busy,
     failed,
@@ -575,6 +673,7 @@ export default function Interior({
     panelRef.current = panel;
     app?.pause(
       !!panel ||
+        dollhouseOpen ||
         shareOpen ||
         account.dialogOpen ||
         restoreOpen ||
@@ -588,6 +687,7 @@ export default function Interior({
   }, [
     panel,
     app,
+    dollhouseOpen,
     shareOpen,
     account.dialogOpen,
     restoreOpen,
@@ -672,8 +772,17 @@ export default function Interior({
     };
   }, []);
   useEffect(() => {
-    if (panel || busy || metrajOpen || shareOpen || catalogOpen) releaseStick();
-  }, [panel, busy, metrajOpen, shareOpen, catalogOpen]);
+    if (
+      panel ||
+      busy ||
+      metrajOpen ||
+      shareOpen ||
+      catalogOpen ||
+      dollhouseOpen ||
+      cinemaOpen
+    )
+      releaseStick();
+  }, [panel, busy, metrajOpen, shareOpen, catalogOpen, dollhouseOpen, cinemaOpen]);
   function startStick(e: PointerEvent<HTMLDivElement>) {
     if (origin.current || !pad.current || e.button !== 0) return;
     e.preventDefault();
@@ -735,8 +844,55 @@ export default function Interior({
     });
   }, []);
 
+  const openDollhouse = useCallback(() => {
+    if (document.pointerLockElement) document.exitPointerLock();
+    if (tour.current?.editor.carrying) tour.current.editor.clear();
+    cinemaPoseRef.current = null;
+    setCinemaOpen(false);
+    setPanel(null);
+    setMetrajOpen(false);
+    setShareOpen(false);
+    setDollhouseOpen(true);
+  }, []);
+
+  const openCinema = useCallback(
+    (scope: DollhouseScope = "unit", startUnit: number = room.unit) => {
+      if (document.pointerLockElement) document.exitPointerLock();
+      if (tour.current?.editor.carrying) tour.current.editor.clear();
+      setDollhouseOpen(false);
+      setPanel(null);
+      setMetrajOpen(false);
+      setShareOpen(false);
+      setCinemaScope(scope);
+      setCinemaUnit(startUnit);
+      setCinemaOpen(true);
+    },
+    [room.unit],
+  );
+
+  const handleCinemaGoToStop = useCallback((stop: CinemaStop) => {
+    void tour.current?.go(stop.room);
+  }, []);
+
+  const handleCinemaApplyPose = useCallback((pose: CinemaPoseSample | null) => {
+    cinemaPoseRef.current = pose;
+    tour.current?.redraw();
+  }, []);
+
+  const handleCinemaClose = useCallback((finalRoom: Room | null) => {
+    cinemaPoseRef.current = null;
+    setCinemaOpen(false);
+    if (finalRoom) {
+      void tour.current?.go(finalRoom);
+    } else {
+      tour.current?.redraw();
+    }
+  }, []);
+
   const overlayOpen =
     !!panel ||
+    dollhouseOpen ||
+    cinemaOpen ||
     metrajOpen ||
     shareOpen ||
     account.dialogOpen ||
@@ -752,6 +908,8 @@ export default function Interior({
       data-laser={slot === "laser"}
       data-cabinet={slot === "cabinet"}
       data-metraj={metrajOpen}
+      data-dollhouse={dollhouseOpen}
+      data-cinema={cinemaOpen}
       data-mobile-sheet={mobileSheetOpen}
       data-overlay={overlayOpen || catalogOpen}
     >
@@ -818,6 +976,30 @@ export default function Interior({
           </button>
         </div>
         <div className={styles.actions}>
+          <button
+            type="button"
+            className={`${styles.actionFeatureBtn} ${styles.actionFeatureHighlight}`}
+            aria-label="3B Kuşbakışı Maket (O)"
+            title="3B Kuşbakışı Maket (O)"
+            data-testid="tour-dollhouse-btn"
+            disabled={busy || failed}
+            onClick={openDollhouse}
+          >
+            <Box />
+            <span className={styles.actionFeatureLabel}>3B Maket</span>
+          </button>
+          <button
+            type="button"
+            className={styles.actionFeatureBtn}
+            aria-label="Sinematik Otomatik Tur (P)"
+            title="Sinematik Otomatik Tur (P)"
+            data-testid="tour-cinema-btn"
+            disabled={busy || failed}
+            onClick={() => openCinema("unit", room.unit)}
+          >
+            <Play />
+            <span className={styles.actionFeatureLabel}>Otomatik Tur</span>
+          </button>
           {!publicShare && (
             <Link prefetch={false} href="/sanal-tur?sekme=gorusmelerim">
               Canlı Tur
@@ -1212,7 +1394,8 @@ export default function Interior({
               <p>
                 <b>Araç Çubuğu (1–5)</b> 1 Taşı · 2 Kopyala · 3 Sil · 4 Lazer &amp;
                 Ölçüm · 5 Özel Dolap &amp; Cihaz. Tab (veya I) ile 1.168 eşyalık
-                kataloğu, J ile Otomatik Metraj özetini, M ile Kat Planını açın.
+                kataloğu, J ile Otomatik Metraj özetini, M ile Kat Planını, O
+                ile 3B Kuşbakışı Maketi, P ile Sinematik Otomatik Turu açın.
               </p>
               <p>
                 <b>Eşya Düzenleme</b> Düzenleme ekranı açmadan eşyaya bakın —
@@ -1278,6 +1461,36 @@ export default function Interior({
           initialLighting={night ? "night" : "day"}
           lockedPublicShare={publicShare}
           onClose={() => setShareOpen(false)}
+        />
+      )}
+      {dollhouseOpen && !busy && !failed && (
+        <DollhouseOverlay
+          project={project}
+          currentRoom={room}
+          night={night}
+          onToggleNight={() => setNight(tour.current?.toggle() ?? false)}
+          onEnterRoom={(nextRoom) => {
+            setDollhouseOpen(false);
+            void tour.current?.go(nextRoom);
+          }}
+          onStartCinema={(scope, targetUnit) => openCinema(scope, targetUnit)}
+          onClose={() => setDollhouseOpen(false)}
+        />
+      )}
+      {cinemaOpen && !busy && !failed && (
+        <CinemaOverlay
+          project={project}
+          initialUnit={cinemaUnit}
+          initialScope={cinemaScope}
+          night={night}
+          onToggleNight={() => {
+            setNight(tour.current?.toggle() ?? false);
+            tour.current?.redraw();
+          }}
+          onGoToStop={handleCinemaGoToStop}
+          onApplyPose={handleCinemaApplyPose}
+          onOpenDollhouse={openDollhouse}
+          onClose={handleCinemaClose}
         />
       )}
     </div>

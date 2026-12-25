@@ -1,0 +1,440 @@
+/* Museum-grade architectural Cinematic Auto-Tour overlay (portal-isolated). */
+/* No backdrop-filter over WebGL; crisp obsidian scrims + warm champagne-gold accent. */
+
+.veil {
+  position: fixed;
+  inset: 0;
+  z-index: 615;
+  background: #141210;
+  opacity: 0;
+  pointer-events: none;
+  will-change: opacity;
+}
+
+.hud {
+  position: fixed;
+  inset: 0;
+  z-index: 620;
+  pointer-events: none;
+  font-family: var(--font-plex-sans), "IBM Plex Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+  color: #f6f2ea;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  user-select: none;
+}
+
+.topBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: max(14px, env(safe-area-inset-top)) max(18px, env(safe-area-inset-right)) 24px
+    max(18px, env(safe-area-inset-left));
+  background: linear-gradient(
+    to bottom,
+    rgba(18, 16, 14, 0.82) 0%,
+    rgba(18, 16, 14, 0.32) 60%,
+    rgba(18, 16, 14, 0) 100%
+  );
+}
+
+.topLeft,
+.topRight {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  pointer-events: auto;
+  min-width: 0;
+}
+
+.barBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 38px;
+  padding: 0 13px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 9px;
+  background: rgba(22, 20, 18, 0.92);
+  color: #f6f2ea;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.barBtn:hover {
+  background: rgba(36, 33, 29, 0.96);
+  border-color: rgba(217, 180, 110, 0.55);
+}
+
+.barBtn:focus-visible {
+  outline: 2px solid #d9b46e;
+  outline-offset: 2px;
+}
+
+.iconBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 9px;
+  background: rgba(22, 20, 18, 0.92);
+  color: #f0e9dc;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.iconBtn:hover {
+  background: rgba(38, 34, 30, 0.96);
+  border-color: rgba(217, 180, 110, 0.5);
+  color: #ffffff;
+}
+
+.iconBtn:focus-visible {
+  outline: 2px solid #d9b46e;
+  outline-offset: 2px;
+}
+
+.pausedNote {
+  font-size: 12px;
+  color: #d9b46e;
+  background: rgba(22, 20, 18, 0.92);
+  border: 1px solid rgba(217, 180, 110, 0.35);
+  border-radius: 8px;
+  padding: 6px 11px;
+  white-space: nowrap;
+}
+
+.bottomRegion {
+  padding: 40px max(22px, env(safe-area-inset-right))
+    max(18px, env(safe-area-inset-bottom)) max(22px, env(safe-area-inset-left));
+  background: linear-gradient(
+    to top,
+    rgba(16, 14, 12, 0.94) 0%,
+    rgba(16, 14, 12, 0.72) 52%,
+    rgba(16, 14, 12, 0) 100%
+  );
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.bottomInner {
+  width: 100%;
+  max-width: 980px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* Editorial unboxed lower-third typography */
+.captionBlock {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  pointer-events: none;
+  text-shadow: 0 1px 10px rgba(0, 0, 0, 0.55);
+}
+
+.eyebrow {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #c8bfb2;
+  font-variant-numeric: tabular-nums;
+}
+
+.headlineRow {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.roomTitle {
+  margin: 0;
+  font-size: 26px;
+  line-height: 1.15;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: #faf7f2;
+}
+
+.roomArea {
+  font-size: 15px;
+  font-weight: 500;
+  color: #d9b46e;
+  font-variant-numeric: tabular-nums;
+}
+
+.roomDesc {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.4;
+  color: #d9d2c7;
+  max-width: 62ch;
+}
+
+/* Unified compact playback dock */
+.dock {
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px 10px;
+  border-radius: 12px;
+  background: rgba(22, 20, 18, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+}
+
+.timeline {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  height: 16px;
+}
+
+.segmentBtn {
+  position: relative;
+  flex: 1 1 0;
+  height: 16px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+}
+
+.segmentBtn:focus-visible {
+  outline: 2px solid #d9b46e;
+  outline-offset: 2px;
+  border-radius: 3px;
+}
+
+.segmentTrack {
+  position: relative;
+  width: 100%;
+  height: 4px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.16);
+  overflow: hidden;
+  transition: height 140ms ease, background-color 140ms ease;
+}
+
+.segmentBtn:hover .segmentTrack {
+  height: 6px;
+  background: rgba(255, 255, 255, 0.26);
+}
+
+.segmentFillDone {
+  position: absolute;
+  inset: 0;
+  background: #d9b46e;
+}
+
+.segmentFillActive {
+  position: absolute;
+  inset: 0;
+  background: #f0d399;
+  transform-origin: left center;
+  transform: scaleX(0);
+  will-change: transform;
+}
+
+.controlsRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.controlsLeft,
+.controlsRight {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.playBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 36px;
+  padding: 0 14px;
+  border: 1px solid rgba(217, 180, 110, 0.55);
+  border-radius: 8px;
+  background: #d9b46e;
+  color: #181511;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 140ms ease;
+}
+
+.playBtn:hover {
+  background: #e4c486;
+}
+
+.playBtn:focus-visible {
+  outline: 2px solid #ffffff;
+  outline-offset: 2px;
+}
+
+.navBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.04);
+  color: #f0e9dc;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.navBtn:hover {
+  background: rgba(255, 255, 255, 0.11);
+  border-color: rgba(217, 180, 110, 0.45);
+}
+
+.navBtn:focus-visible {
+  outline: 2px solid #d9b46e;
+  outline-offset: 2px;
+}
+
+.timeText {
+  margin-left: 6px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: #c9c0b3;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.segGroup {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+}
+
+.segBtn {
+  height: 30px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #c9c0b3;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.segBtn:hover {
+  color: #ffffff;
+}
+
+.segBtnActive {
+  background: rgba(217, 180, 110, 0.22);
+  color: #f4d89f;
+}
+
+.divider {
+  width: 1px;
+  height: 20px;
+  background: rgba(255, 255, 255, 0.12);
+  margin: 0 2px;
+}
+
+@media (max-width: 720px) {
+  .topBar {
+    padding: max(10px, env(safe-area-inset-top)) 12px 16px;
+  }
+
+  .barBtn {
+    height: 40px;
+    padding: 0 11px;
+    font-size: 12.5px;
+  }
+
+  .iconBtn {
+    width: 40px;
+    height: 40px;
+  }
+
+  .pausedNote {
+    display: none;
+  }
+
+  .bottomRegion {
+    padding: 28px 12px max(12px, env(safe-area-inset-bottom));
+    gap: 10px;
+  }
+
+  .bottomInner {
+    gap: 8px;
+  }
+
+  .roomTitle {
+    font-size: 20px;
+  }
+
+  .roomArea {
+    font-size: 13.5px;
+  }
+
+  .roomDesc {
+    font-size: 12.5px;
+    display: -webkit-box;
+    -webkit-line-clamp: 1;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  .dock {
+    padding: 8px 10px;
+    gap: 7px;
+  }
+
+  .playBtn {
+    height: 40px;
+    padding: 0 12px;
+  }
+
+  .navBtn {
+    width: 40px;
+    height: 40px;
+  }
+
+  .timeText {
+    display: none;
+  }
+
+  .segBtn {
+    height: 32px;
+    padding: 0 8px;
+    font-size: 11.5px;
+  }
+
+  .divider {
+    display: none;
+  }
+}

@@ -10,12 +10,16 @@ import {
   ArrowLeft,
   ArrowRight,
   ArrowUp,
+  Box,
   ChevronDown,
   CircleHelp,
   Images,
   Layers,
+  Minus,
   Moon,
   Pencil,
+  Play,
+  Plus,
   RotateCcw,
   RotateCw,
   Share2,
@@ -55,7 +59,26 @@ import {
 } from "@/lib/sanal-tur/settings";
 import { SahnePlanSvg } from "./sahne/plan-svg";
 import { TourShareModal } from "./share-modal";
+import { CinemaOverlay } from "./cinema-overlay";
 import type { TourMode } from "./editor-bar";
+import {
+  clamp,
+  computeDollhouseBounds,
+  computeDollhouseCameraPosition,
+  DOLLHOUSE_DEFAULT_CUT_HEIGHT,
+  DOLLHOUSE_MAX_CUT_HEIGHT,
+  DOLLHOUSE_MAX_POLAR,
+  DOLLHOUSE_MIN_CUT_HEIGHT,
+  DOLLHOUSE_MIN_POLAR,
+  getDollhouseViewPreset,
+  type Bounds3D,
+  type CinemaPoseSample,
+  type CinemaStop,
+  type DollhouseOrbitState,
+  type DollhousePreset,
+  type DollhouseScope,
+} from "@/lib/sanal-tur/dollhouse-cinema";
+import dollhouseStyles from "./dollhouse.module.css";
 import styles from "./tour.module.css";
 
 type MovableEntry = {
@@ -151,6 +174,7 @@ export default function GlbTourViewer({
   initialShowHint = true,
   returnHref = "/sanal-tur",
   publicShare,
+  initialView = "walk",
 }: {
   project: TourProject;
   initialRoomId?: number;
@@ -160,6 +184,7 @@ export default function GlbTourViewer({
   initialShowHint?: boolean;
   returnHref?: string;
   publicShare?: PublicShareContext;
+  initialView?: "walk" | "dollhouse" | "cinema";
 }) {
   const account = useBelgeAccountOptional();
   const ownerId = account?.user?.id;
@@ -188,6 +213,18 @@ export default function GlbTourViewer({
   const [error, setError] = useState<string | null>(null);
   const [panel, setPanel] = useState<PanelKind>(null);
   const [shareOpen, setShareOpen] = useState(false);
+  const [dollhouseOpen, setDollhouseOpen] = useState(
+    initialView === "dollhouse",
+  );
+  const [dollhousePreset, setDollhousePreset] =
+    useState<DollhousePreset>("isometric");
+  const [dollhouseCutHeight, setDollhouseCutHeight] = useState<number>(
+    DOLLHOUSE_DEFAULT_CUT_HEIGHT,
+  );
+  const [dollhouseShowWhisper, setDollhouseShowWhisper] = useState(true);
+  const [cinemaOpen, setCinemaOpen] = useState(initialView === "cinema");
+  const [cinemaScope, setCinemaScope] = useState<DollhouseScope>("unit");
+  const [cinemaUnit, setCinemaUnit] = useState<number>(initialRoom.unit);
   const [galleryIdx, setGalleryIdx] = useState(0);
   const [showHint, setShowHint] = useState(initialShowHint);
   const [selectedPieceId, setSelectedPieceId] = useState<string | null>(null);
@@ -219,6 +256,32 @@ export default function GlbTourViewer({
   const selectedPieceIdRef = useRef<string | null>(selectedPieceId);
 
   const movablesRef = useRef<Map<string, MovableEntry>>(new Map());
+  const ceilingMeshesRef = useRef<THREE.Mesh[]>([]);
+  const sceneMaterialsRef = useRef<
+    { material: THREE.Material; origPlanes: THREE.Plane[] | null }[]
+  >([]);
+  const clipPlaneRef = useRef<THREE.Plane>(
+    new THREE.Plane(new THREE.Vector3(0, -1, 0), DOLLHOUSE_DEFAULT_CUT_HEIGHT),
+  );
+  const initialDollhouseBounds = useMemo(
+    () => computeDollhouseBounds(project.rooms),
+    [project.rooms],
+  );
+  const initialDollhouseOrbit = useMemo(
+    () => getDollhouseViewPreset(initialDollhouseBounds, "isometric"),
+    [initialDollhouseBounds],
+  );
+  const dollhouseBoundsRef = useRef<Bounds3D>(initialDollhouseBounds);
+  const dollhouseOrbitRef = useRef<DollhouseOrbitState>({
+    ...initialDollhouseOrbit,
+  });
+  const dollhouseTargetOrbitRef = useRef<DollhouseOrbitState>({
+    ...initialDollhouseOrbit,
+  });
+  const dollhouseOpenRef = useRef(dollhouseOpen);
+  const cinemaOpenRef = useRef(cinemaOpen);
+  const cinemaPoseRef = useRef<CinemaPoseSample | null>(null);
+  const glbPinElsRef = useRef<Map<number, HTMLButtonElement>>(new Map());
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
   const selectionBoxRef = useRef<THREE.BoxHelper | null>(null);
   const yawRef = useRef<number>(initialRoom.yaw);
@@ -511,12 +574,147 @@ export default function GlbTourViewer({
     const dayExp = glbConfig?.dayExposure ?? 1.08;
     const nightExp = glbConfig?.nightExposure ?? 0.72;
     refs.renderer.toneMappingExposure = night ? nightExp : dayExp;
-    refs.scene.background = new THREE.Color(night ? 0x10131c : 0xe9e6df);
+    refs.scene.background = new THREE.Color(
+      dollhouseOpenRef.current
+        ? night
+          ? 0x0e0d0c
+          : 0x171513
+        : night
+          ? 0x10131c
+          : 0xe9e6df,
+    );
     refs.ambient.intensity = night ? 0.35 : 0.75;
     refs.hemi.intensity = night ? 0.45 : 0.9;
     refs.sun.intensity = night ? 0.5 : 1.35;
     refs.sun.color.setHex(night ? 0xffcf99 : 0xfff8ee);
   }, [night, glbConfig?.dayExposure, glbConfig?.nightExposure]);
+
+  // Synchronize GLB Dollhouse cutaway state (clipping planes, ceiling visibility, camera FOV & studio backdrop)
+  useEffect(() => {
+    dollhouseOpenRef.current = dollhouseOpen;
+    const refs = lightsRef.current;
+    const cam = cameraRef.current;
+    if (!refs || !cam) return;
+
+    if (dollhouseOpen) {
+      cinemaPoseRef.current = null;
+      refs.renderer.localClippingEnabled = true;
+      clipPlaneRef.current.constant = dollhouseCutHeight;
+      for (const mesh of ceilingMeshesRef.current) {
+        mesh.visible = false;
+      }
+      for (const entry of sceneMaterialsRef.current) {
+        entry.material.clippingPlanes = [clipPlaneRef.current];
+        entry.material.needsUpdate = true;
+      }
+      refs.scene.background = new THREE.Color(
+        nightRef.current ? 0x0e0d0c : 0x171513,
+      );
+      cam.fov = 48;
+      cam.updateProjectionMatrix();
+      const presetState = getDollhouseViewPreset(
+        dollhouseBoundsRef.current,
+        dollhousePreset,
+        cam.aspect,
+        48,
+      );
+      dollhouseOrbitRef.current = { ...presetState };
+      dollhouseTargetOrbitRef.current = { ...presetState };
+    } else {
+      refs.renderer.localClippingEnabled = false;
+      for (const mesh of ceilingMeshesRef.current) {
+        mesh.visible = true;
+      }
+      for (const entry of sceneMaterialsRef.current) {
+        entry.material.clippingPlanes = entry.origPlanes;
+        entry.material.needsUpdate = true;
+      }
+      refs.scene.background = new THREE.Color(
+        nightRef.current ? 0x10131c : 0xe9e6df,
+      );
+      cam.fov = 62;
+      cam.rotation.order = "YXZ";
+      cam.updateProjectionMatrix();
+      const [wx, wy, wz] = roomToWorldPosition(
+        roomRef.current,
+        eyeHeight,
+        upAxis,
+      );
+      cam.position.set(wx, wy, wz);
+      yawRef.current = roomRef.current.yaw;
+      pitchRef.current = 0;
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dollhouseOpen, eyeHeight, upAxis, busy]);
+
+  // Smoothly animate GLB dollhouse camera when user switches preset (3B Maket / Üstten / Çapraz)
+  useEffect(() => {
+    if (!dollhouseOpen) return;
+    const cam = cameraRef.current;
+    dollhouseTargetOrbitRef.current = getDollhouseViewPreset(
+      dollhouseBoundsRef.current,
+      dollhousePreset,
+      cam?.aspect ?? 16 / 9,
+      48,
+    );
+  }, [dollhouseOpen, dollhousePreset]);
+
+  useEffect(() => {
+    cinemaOpenRef.current = cinemaOpen;
+    if (!cinemaOpen) {
+      cinemaPoseRef.current = null;
+    }
+  }, [cinemaOpen]);
+
+  const openGlbDollhouse = useCallback(() => {
+    cinemaPoseRef.current = null;
+    setCinemaOpen(false);
+    setPanel(null);
+    setShareOpen(false);
+    selectedPieceIdRef.current = null;
+    setSelectedPieceId(null);
+    setSelectedLabel(null);
+    setDollhouseShowWhisper(true);
+    setDollhouseOpen(true);
+  }, []);
+
+  const openGlbCinema = useCallback(
+    (scope: DollhouseScope = "unit", startUnit: number = roomRef.current.unit) => {
+      setDollhouseOpen(false);
+      setPanel(null);
+      setShareOpen(false);
+      selectedPieceIdRef.current = null;
+      setSelectedPieceId(null);
+      setSelectedLabel(null);
+      setCinemaScope(scope);
+      setCinemaUnit(startUnit);
+      setCinemaOpen(true);
+    },
+    [],
+  );
+
+  const handleGlbCinemaGoToStop = useCallback(
+    (stop: CinemaStop) => {
+      teleportToRoom(stop.room);
+    },
+    [teleportToRoom],
+  );
+
+  const handleGlbCinemaApplyPose = useCallback(
+    (pose: CinemaPoseSample | null) => {
+      cinemaPoseRef.current = pose;
+    },
+    [],
+  );
+
+  const handleGlbCinemaClose = useCallback(
+    (finalRoom: CatalogRoom | null) => {
+      cinemaPoseRef.current = null;
+      setCinemaOpen(false);
+      if (finalRoom) teleportToRoom(finalRoom);
+    },
+    [teleportToRoom],
+  );
 
   // Mount Three.js WebGLRenderer + load TourPack GLB once per project sceneUrl
   useEffect(() => {
@@ -610,6 +808,8 @@ export default function GlbTourViewer({
         scene.add(root);
 
         const movables = new Map<string, MovableEntry>();
+        const ceilings: THREE.Mesh[] = [];
+        const uniqueMats = new Set<THREE.Material>();
         const areaSamples: {
           role: ReturnType<typeof classifyGlbMesh>;
           areaM2: number;
@@ -622,6 +822,16 @@ export default function GlbTourViewer({
           const role = classifyGlbMesh(labelSource);
           const areaM2 = computeGeometryAreaM2(obj, role);
           areaSamples.push({ role, areaM2 });
+
+          if (role === "ceiling") {
+            ceilings.push(obj);
+          }
+          const mats = Array.isArray(obj.material)
+            ? obj.material
+            : [obj.material];
+          for (const m of mats) {
+            if (m) uniqueMats.add(m);
+          }
 
           if (isMovableGlbRole(role)) {
             const id =
@@ -640,6 +850,36 @@ export default function GlbTourViewer({
           }
           idx++;
         });
+
+        ceilingMeshesRef.current = ceilings;
+        sceneMaterialsRef.current = Array.from(uniqueMats).map((material) => ({
+          material,
+          origPlanes: material.clippingPlanes ?? null,
+        }));
+
+        // Compute real 3D bounding box for crisp dollhouse framing
+        const box = new THREE.Box3().setFromObject(root);
+        if (!box.isEmpty()) {
+          const size = new THREE.Vector3();
+          const center = new THREE.Vector3();
+          box.getSize(size);
+          box.getCenter(center);
+          dollhouseBoundsRef.current = {
+            minX: box.min.x,
+            maxX: box.max.x,
+            minY: box.min.z,
+            maxY: box.max.z,
+            minZ: box.min.y,
+            maxZ: box.max.y,
+            centerX: center.x,
+            centerY: center.z,
+            centerZ: box.min.y + Math.min(1.1, size.y * 0.36),
+            spanX: Math.max(4, size.x),
+            spanY: Math.max(4, size.z),
+            spanZ: Math.max(2.4, size.y),
+            radius: Math.max(3, Math.hypot(size.x * 0.5, size.z * 0.5)),
+          };
+        }
 
         movablesRef.current = movables;
         setMovableCount(movables.size);
@@ -667,16 +907,34 @@ export default function GlbTourViewer({
     };
     window.addEventListener("resize", onResize);
 
-    // Drag-to-look (clientX/clientY deltas work on desktop + touch + Playwright) + click-to-select
+    // Drag-to-look (Walk) OR Drag-to-orbit/pan (Dollhouse) + click-to-select furniture
     let dragging = false;
+    let dragMode: "orbit" | "pan" = "orbit";
     let downX = 0;
     let downY = 0;
     let lastX = 0;
     let lastY = 0;
     const raycaster = new THREE.Raycaster();
     const pointer = new THREE.Vector2();
+    const projVec = new THREE.Vector3();
 
     const onPointerDown = (e: PointerEvent) => {
+      if (dollhouseOpenRef.current) {
+        if (e.button === 2 || e.shiftKey) {
+          dragMode = "pan";
+        } else if (e.button === 0 || e.pointerType !== "mouse") {
+          dragMode = "orbit";
+        } else {
+          return;
+        }
+        dragging = true;
+        downX = e.clientX;
+        downY = e.clientY;
+        lastX = e.clientX;
+        lastY = e.clientY;
+        setDollhouseShowWhisper(false);
+        return;
+      }
       if (e.button !== 0 && e.pointerType === "mouse") return;
       dragging = true;
       downX = e.clientX;
@@ -690,15 +948,45 @@ export default function GlbTourViewer({
       const moveY = e.clientY - lastY;
       lastX = e.clientX;
       lastY = e.clientY;
+      if (dollhouseOpenRef.current) {
+        const tgt = dollhouseTargetOrbitRef.current;
+        if (dragMode === "orbit") {
+          tgt.azimuth -= moveX * 0.006;
+          tgt.polar = clamp(
+            tgt.polar - moveY * 0.005,
+            DOLLHOUSE_MIN_POLAR,
+            DOLLHOUSE_MAX_POLAR,
+          );
+        } else {
+          const panScale = tgt.distance * 0.0014;
+          const cosA = Math.cos(tgt.azimuth);
+          const sinA = Math.sin(tgt.azimuth);
+          tgt.targetX -= (moveX * cosA + moveY * sinA) * panScale;
+          tgt.targetY -= (-moveX * sinA + moveY * cosA) * panScale;
+        }
+        return;
+      }
       yawRef.current -= moveX * 0.0036;
       pitchRef.current = Math.max(
         -1.35,
         Math.min(1.35, pitchRef.current - moveY * 0.003),
       );
     };
+    const onWheel = (e: WheelEvent) => {
+      if (!dollhouseOpenRef.current) return;
+      e.preventDefault();
+      const factor = e.deltaY > 0 ? 1.12 : 0.89;
+      dollhouseTargetOrbitRef.current.distance = clamp(
+        dollhouseTargetOrbitRef.current.distance * factor,
+        4.5,
+        64,
+      );
+      setDollhouseShowWhisper(false);
+    };
     const onPointerUp = (e: PointerEvent) => {
       if (!dragging) return;
       dragging = false;
+      if (dollhouseOpenRef.current || cinemaOpenRef.current) return;
       const moved = Math.hypot(e.clientX - downX, e.clientY - downY);
       if (moved < 6 && activeModeRef.current === "personal" && loadedRoot) {
         const rect = canvas.getBoundingClientRect();
@@ -750,6 +1038,32 @@ export default function GlbTourViewer({
         return;
       }
 
+      if (e.code === "KeyO") {
+        e.preventDefault();
+        if (dollhouseOpenRef.current) setDollhouseOpen(false);
+        else openGlbDollhouse();
+        return;
+      }
+      if (e.code === "KeyP") {
+        e.preventDefault();
+        if (cinemaOpenRef.current) {
+          cinemaPoseRef.current = null;
+          setCinemaOpen(false);
+        } else {
+          openGlbCinema("unit", roomRef.current.unit);
+        }
+        return;
+      }
+
+      if (dollhouseOpenRef.current || cinemaOpenRef.current) {
+        if (e.code === "Escape") {
+          setDollhouseOpen(false);
+          cinemaPoseRef.current = null;
+          setCinemaOpen(false);
+        }
+        return;
+      }
+
       if (e.code === "KeyM") setPanel((p) => (p === "plan" ? null : "plan"));
       else if (e.code === "KeyJ")
         setPanel((p) => (p === "metraj" ? null : "metraj"));
@@ -790,6 +1104,7 @@ export default function GlbTourViewer({
     };
 
     canvas.addEventListener("pointerdown", onPointerDown);
+    canvas.addEventListener("wheel", onWheel, { passive: false });
     window.addEventListener("pointermove", onPointerMove);
     window.addEventListener("pointerup", onPointerUp);
     window.addEventListener("keydown", onKeyDown);
@@ -804,40 +1119,96 @@ export default function GlbTourViewer({
       const dt = Math.min(0.05, (now - lastTime) / 1000);
       lastTime = now;
 
-      const keys = keysRef.current;
-      const speed =
-        (keys.has("ShiftLeft") || keys.has("ShiftRight") ? 1.7 : 1) * walkSpeed;
-      const fwd =
-        (keys.has("KeyW") || keys.has("ArrowUp") ? 1 : 0) -
-        (keys.has("KeyS") || keys.has("ArrowDown") ? 1 : 0);
-      const strafe =
-        (keys.has("KeyD") || keys.has("ArrowRight") ? 1 : 0) -
-        (keys.has("KeyA") || keys.has("ArrowLeft") ? 1 : 0);
+      if (dollhouseOpenRef.current) {
+        const cur = dollhouseOrbitRef.current;
+        const tgt = dollhouseTargetOrbitRef.current;
+        cur.targetX = THREE.MathUtils.damp(cur.targetX, tgt.targetX, 9, dt);
+        cur.targetY = THREE.MathUtils.damp(cur.targetY, tgt.targetY, 9, dt);
+        cur.targetZ = THREE.MathUtils.damp(cur.targetZ, tgt.targetZ, 9, dt);
+        cur.azimuth = THREE.MathUtils.damp(cur.azimuth, tgt.azimuth, 9, dt);
+        cur.polar = THREE.MathUtils.damp(cur.polar, tgt.polar, 9, dt);
+        cur.distance = THREE.MathUtils.damp(cur.distance, tgt.distance, 9, dt);
 
-      if (fwd !== 0 || strafe !== 0) {
-        const sinY = Math.sin(yawRef.current);
-        const cosY = Math.cos(yawRef.current);
-        const dx = (-sinY * fwd + cosY * strafe) * speed * dt;
-        const dz = (-cosY * fwd - sinY * strafe) * speed * dt;
-        camera.position.x += dx;
-        camera.position.z += dz;
-        roomCheckAccum += dt;
-        if (roomCheckAccum > 0.35) {
-          roomCheckAccum = 0;
-          const [rx, ry] = worldToRoomCoords(
-            camera.position.x,
-            camera.position.z,
-            upAxis,
-          );
-          const nearest = computeNearestRoom(project.rooms, rx, ry);
-          if (nearest) {
-            setRoom((prev) => (prev.id === nearest.id ? prev : nearest));
+        const [cx, cy, cz] = computeDollhouseCameraPosition(cur, "y");
+        camera.position.set(cx, cy, cz);
+        camera.lookAt(cur.targetX, cur.targetZ, cur.targetY);
+        camera.updateMatrixWorld();
+
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+        for (const r of project.rooms) {
+          const el = glbPinElsRef.current.get(r.id);
+          if (!el) continue;
+          const [wx, wy, wz] = roomToWorldPosition(r, 1.15, upAxis);
+          projVec.set(wx, wy, wz).project(camera);
+          const visible =
+            projVec.z >= -1 &&
+            projVec.z <= 1 &&
+            Math.abs(projVec.x) <= 1.04 &&
+            Math.abs(projVec.y) <= 1.04;
+          if (!visible) {
+            el.style.opacity = "0";
+            el.style.pointerEvents = "none";
+          } else {
+            const sx = (projVec.x * 0.5 + 0.5) * w;
+            const sy = (-projVec.y * 0.5 + 0.5) * h;
+            el.style.opacity = "1";
+            el.style.pointerEvents = "auto";
+            el.style.transform = `translate3d(${Math.round(sx)}px, ${Math.round(sy)}px, 0) translate(-50%, -50%)`;
           }
         }
+      } else if (cinemaPoseRef.current) {
+        const pose = cinemaPoseRef.current;
+        const [wx, wy, wz] = roomToWorldPosition(
+          { x: pose.x, y: pose.y, eye: pose.z },
+          pose.z,
+          upAxis,
+        );
+        camera.position.set(wx, wy, wz);
+        camera.rotation.order = "YXZ";
+        camera.rotation.y = pose.yaw;
+        camera.rotation.x = pose.pitch;
+        camera.rotation.z = 0;
+      } else {
+        const keys = keysRef.current;
+        const speed =
+          (keys.has("ShiftLeft") || keys.has("ShiftRight") ? 1.7 : 1) *
+          walkSpeed;
+        const fwd =
+          (keys.has("KeyW") || keys.has("ArrowUp") ? 1 : 0) -
+          (keys.has("KeyS") || keys.has("ArrowDown") ? 1 : 0);
+        const strafe =
+          (keys.has("KeyD") || keys.has("ArrowRight") ? 1 : 0) -
+          (keys.has("KeyA") || keys.has("ArrowLeft") ? 1 : 0);
+
+        if (fwd !== 0 || strafe !== 0) {
+          const sinY = Math.sin(yawRef.current);
+          const cosY = Math.cos(yawRef.current);
+          const dx = (-sinY * fwd + cosY * strafe) * speed * dt;
+          const dz = (-cosY * fwd - sinY * strafe) * speed * dt;
+          camera.position.x += dx;
+          camera.position.z += dz;
+          roomCheckAccum += dt;
+          if (roomCheckAccum > 0.35) {
+            roomCheckAccum = 0;
+            const [rx, ry] = worldToRoomCoords(
+              camera.position.x,
+              camera.position.z,
+              upAxis,
+            );
+            const nearest = computeNearestRoom(project.rooms, rx, ry);
+            if (nearest) {
+              setRoom((prev) => (prev.id === nearest.id ? prev : nearest));
+            }
+          }
+        }
+
+        camera.rotation.order = "YXZ";
+        camera.rotation.y = yawRef.current;
+        camera.rotation.x = pitchRef.current;
+        camera.rotation.z = 0;
       }
 
-      camera.rotation.y = yawRef.current;
-      camera.rotation.x = pitchRef.current;
       renderer.render(scene, camera);
       rafId = window.requestAnimationFrame(tick);
     };
@@ -848,6 +1219,7 @@ export default function GlbTourViewer({
       window.cancelAnimationFrame(rafId);
       window.removeEventListener("resize", onResize);
       canvas.removeEventListener("pointerdown", onPointerDown);
+      canvas.removeEventListener("wheel", onWheel);
       window.removeEventListener("pointermove", onPointerMove);
       window.removeEventListener("pointerup", onPointerUp);
       window.removeEventListener("keydown", onKeyDown);
@@ -855,6 +1227,8 @@ export default function GlbTourViewer({
       if (loadedRoot) {
         disposeObject3D(loadedRoot);
       }
+      ceilingMeshesRef.current = [];
+      sceneMaterialsRef.current = [];
       selectionBox.dispose();
       selectionBoxRef.current = null;
       lightsRef.current = null;
@@ -873,6 +1247,8 @@ export default function GlbTourViewer({
       data-ready={!busy && !error}
       data-mode={activeMode}
       data-pieces={movableCount}
+      data-dollhouse={dollhouseOpen}
+      data-cinema={cinemaOpen}
     >
       <canvas
         ref={canvasRef}
@@ -947,6 +1323,30 @@ export default function GlbTourViewer({
         </div>
 
         <div className={styles.actions}>
+          <button
+            type="button"
+            className={`${styles.actionFeatureBtn} ${styles.actionFeatureHighlight}`}
+            aria-label="3B Kuşbakışı Maket (O)"
+            title="3B Kuşbakışı Maket (O)"
+            data-testid="tour-dollhouse-btn"
+            disabled={busy || !!error}
+            onClick={openGlbDollhouse}
+          >
+            <Box size={16} />
+            <span className={styles.actionFeatureLabel}>3B Maket</span>
+          </button>
+          <button
+            type="button"
+            className={styles.actionFeatureBtn}
+            aria-label="Sinematik Otomatik Tur (P)"
+            title="Sinematik Otomatik Tur (P)"
+            data-testid="tour-cinema-btn"
+            disabled={busy || !!error}
+            onClick={() => openGlbCinema("unit", room.unit)}
+          >
+            <Play size={16} />
+            <span className={styles.actionFeatureLabel}>Otomatik Tur</span>
+          </button>
           {canToggleEdit && (
             <button
               type="button"
@@ -1035,7 +1435,7 @@ export default function GlbTourViewer({
       {portalTarget &&
         createPortal(
           <>
-            {showHint && !busy && !error && (
+            {showHint && !busy && !error && !dollhouseOpen && !cinemaOpen && (
               <div
                 role="note"
                 style={{
@@ -1084,7 +1484,7 @@ export default function GlbTourViewer({
               </div>
             )}
 
-            {canEdit && selectedPieceId && (
+            {canEdit && selectedPieceId && !dollhouseOpen && !cinemaOpen && (
               <div
                 data-testid="glb-piece-toolbar"
                 style={{
@@ -1178,7 +1578,7 @@ export default function GlbTourViewer({
               </div>
             )}
 
-            {canEdit && undoStack.length > 0 && (
+            {canEdit && undoStack.length > 0 && !dollhouseOpen && !cinemaOpen && (
               <button
                 type="button"
                 data-testid="glb-undo-btn"
@@ -1479,7 +1879,8 @@ export default function GlbTourViewer({
                         etrafınıza bakın.
                       </p>
                       <p style={{ margin: 0 }}>
-                        <b>Kısayollar:</b> M kat planı · J 3B metraj · N
+                        <b>Kısayollar:</b> O 3B kuşbakışı maket · P sinematik
+                        otomatik tur · M kat planı · J 3B metraj · N
                         gündüz/akşam ışığı · B düzenle/orijinal karşılaştır · H
                         yardım.
                       </p>
@@ -1498,6 +1899,229 @@ export default function GlbTourViewer({
           </>,
           portalTarget,
         )}
+
+      {dollhouseOpen && !busy && !error && portalTarget &&
+        createPortal(
+          <div
+            className={dollhouseStyles.backdrop}
+            style={{ background: "transparent", pointerEvents: "none" }}
+            role="region"
+            aria-label="3B Kuşbakışı Maket"
+            data-testid="dollhouse-overlay"
+            data-preset={dollhousePreset}
+          >
+            <div className={dollhouseStyles.pinLayer}>
+              {project.rooms.map((r) => (
+                <button
+                  key={r.id}
+                  type="button"
+                  data-testid={`dollhouse-room-pin-${r.id}`}
+                  ref={(el) => {
+                    if (el) glbPinElsRef.current.set(r.id, el);
+                    else glbPinElsRef.current.delete(r.id);
+                  }}
+                  className={`${dollhouseStyles.pinBtn} ${
+                    r.id === room.id ? dollhouseStyles.pinCurrent : ""
+                  }`}
+                  style={{ opacity: 0 }}
+                  onClick={() => {
+                    setDollhouseOpen(false);
+                    teleportToRoom(r);
+                  }}
+                >
+                  <span>{r.label}</span>
+                  <span className={dollhouseStyles.pinArea}>
+                    {r.area.toLocaleString("tr-TR", {
+                      minimumFractionDigits: 1,
+                      maximumFractionDigits: 1,
+                    })}{" "}
+                    m²
+                  </span>
+                </button>
+              ))}
+            </div>
+
+            <div className={dollhouseStyles.topBar}>
+              <div className={dollhouseStyles.topLeft}>
+                <button
+                  type="button"
+                  className={dollhouseStyles.backBtn}
+                  data-testid="dollhouse-close-btn"
+                  onClick={() => setDollhouseOpen(false)}
+                >
+                  <ArrowLeft size={16} />
+                  <span>İçe Dön</span>
+                </button>
+                <div className={dollhouseStyles.titleBlock}>
+                  <span className={dollhouseStyles.titleMain}>
+                    {project.title}
+                  </span>
+                  <span className={dollhouseStyles.titleMeta}>
+                    · 3B Maket
+                  </span>
+                </div>
+              </div>
+              <div className={dollhouseStyles.topRight}>
+                <button
+                  type="button"
+                  className={dollhouseStyles.iconBtn}
+                  aria-label={night ? "Gündüz ışığı" : "Akşam ışığı"}
+                  onClick={() => setNight((n) => !n)}
+                >
+                  {night ? <Sun size={16} /> : <Moon size={16} />}
+                </button>
+              </div>
+            </div>
+
+            {dollhouseShowWhisper && (
+              <div className={dollhouseStyles.whisper} aria-hidden="true">
+                Döndürmek için sürükleyin · İçine girmek için bir odaya tıklayın
+              </div>
+            )}
+
+            <div className={dollhouseStyles.dockWrap}>
+              <div className={dollhouseStyles.dock}>
+                <div
+                  className={dollhouseStyles.segGroup}
+                  role="group"
+                  aria-label="Kamera açısı"
+                >
+                  {(
+                    [
+                      ["isometric", "3B Maket"],
+                      ["top", "Üstten"],
+                      ["showcase", "Çapraz"],
+                    ] as const
+                  ).map(([id, label]) => (
+                    <button
+                      key={id}
+                      type="button"
+                      data-testid={`dollhouse-preset-${id}`}
+                      className={`${dollhouseStyles.segBtn} ${
+                        dollhousePreset === id
+                          ? dollhouseStyles.segBtnActive
+                          : ""
+                      }`}
+                      onClick={() => setDollhousePreset(id)}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+
+                <span
+                  className={dollhouseStyles.divider}
+                  aria-hidden="true"
+                />
+
+                <label
+                  className={dollhouseStyles.cutControl}
+                  title="Duvar kesit yüksekliği"
+                >
+                  <span>Kesit</span>
+                  <input
+                    type="range"
+                    className={dollhouseStyles.cutSlider}
+                    min={DOLLHOUSE_MIN_CUT_HEIGHT}
+                    max={DOLLHOUSE_MAX_CUT_HEIGHT}
+                    step={0.05}
+                    value={dollhouseCutHeight}
+                    aria-label="Duvar kesit yüksekliği"
+                    onChange={(e) => {
+                      const v = Number(e.target.value);
+                      setDollhouseCutHeight(v);
+                      clipPlaneRef.current.constant = v;
+                    }}
+                  />
+                  <span className={dollhouseStyles.cutValue}>
+                    {dollhouseCutHeight.toLocaleString("tr-TR", {
+                      minimumFractionDigits: 1,
+                      maximumFractionDigits: 1,
+                    })}
+                    m
+                  </span>
+                </label>
+
+                <div className={dollhouseStyles.iconGroup}>
+                  <button
+                    type="button"
+                    className={dollhouseStyles.iconBtn}
+                    aria-label="Uzaklaş"
+                    onClick={() => {
+                      dollhouseTargetOrbitRef.current.distance = clamp(
+                        dollhouseTargetOrbitRef.current.distance * 1.18,
+                        4.5,
+                        64,
+                      );
+                    }}
+                  >
+                    <Minus size={15} />
+                  </button>
+                  <button
+                    type="button"
+                    className={dollhouseStyles.iconBtn}
+                    aria-label="Yakınlaş"
+                    onClick={() => {
+                      dollhouseTargetOrbitRef.current.distance = clamp(
+                        dollhouseTargetOrbitRef.current.distance * 0.84,
+                        4.5,
+                        64,
+                      );
+                    }}
+                  >
+                    <Plus size={15} />
+                  </button>
+                  <button
+                    type="button"
+                    className={dollhouseStyles.iconBtn}
+                    aria-label="Açıyı sıfırla"
+                    onClick={() => {
+                      const cam = cameraRef.current;
+                      dollhouseTargetOrbitRef.current = getDollhouseViewPreset(
+                        dollhouseBoundsRef.current,
+                        dollhousePreset,
+                        cam?.aspect ?? 16 / 9,
+                        48,
+                      );
+                    }}
+                  >
+                    <RotateCcw size={15} />
+                  </button>
+                </div>
+
+                <span
+                  className={dollhouseStyles.divider}
+                  aria-hidden="true"
+                />
+
+                <button
+                  type="button"
+                  className={dollhouseStyles.primaryBtn}
+                  data-testid="dollhouse-start-cinema-btn"
+                  onClick={() => openGlbCinema("unit", room.unit)}
+                >
+                  <Play size={14} />
+                  <span>Otomatik Tur</span>
+                </button>
+              </div>
+            </div>
+          </div>,
+          portalTarget,
+        )}
+
+      {cinemaOpen && !busy && !error && (
+        <CinemaOverlay
+          project={project}
+          initialUnit={cinemaUnit}
+          initialScope={cinemaScope}
+          night={night}
+          onToggleNight={() => setNight((n) => !n)}
+          onGoToStop={handleGlbCinemaGoToStop}
+          onApplyPose={handleGlbCinemaApplyPose}
+          onOpenDollhouse={openGlbDollhouse}
+          onClose={handleGlbCinemaClose}
+        />
+      )}
 
       {shareOpen && (
         <TourShareModal

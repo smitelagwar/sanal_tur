@@ -1448,6 +1448,53 @@
     min-height: 34px;
     flex-shrink: 0;
   }
+  .studio .actionFeatureLabel {
+    display: none;
+  }
+  .studio .actionFeatureBtn {
+    padding: 0 !important;
+    min-width: 34px !important;
+  }
+}
+
+.studio .actionFeatureBtn {
+  border-radius: 999px;
+  padding: 0 12px;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  min-width: auto;
+}
+
+.studio .actions > a {
+  padding: 0 12px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.studio .actionFeatureBtn svg {
+  width: 16px;
+  height: 16px;
+}
+
+.studio .actionFeatureHighlight {
+  color: #f4d89f;
+}
+
+.studio[data-dollhouse="true"] .header,
+.studio[data-dollhouse="true"] .modeBanner,
+.studio[data-dollhouse="true"] .moveZone,
+.studio[data-dollhouse="true"] .fpsRoomBadge,
+.studio[data-cinema="true"] .header,
+.studio[data-cinema="true"] .modeBanner,
+.studio[data-cinema="true"] .moveZone,
+.studio[data-cinema="true"] .fpsRoomBadge {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
 }
 
 
