@@ -90,6 +90,10 @@ import type { PlacedCabinet } from "@/lib/sanal-tur/cabinet-parametric";
 import type { CabinetWorldObb } from "@/lib/sanal-tur/cabinet-interaction";
 import type { LaserFpsHudState } from "./laser-tools";
 import type { CabinetFpsHudState } from "./cabinet-tools";
+import {
+  tourExportFilename,
+  tourStorageKey,
+} from "@/lib/sanal-tur/tour-pack";
 import styles from "./tour.module.css";
 import hud from "./fps-builder.module.css";
 
@@ -132,6 +136,8 @@ function isDesktopFineDevice(): boolean {
 }
 
 export function EditorBar({
+  projectId = "mustafa-selvi",
+  projectSlug = "mustafa-selvi",
   app,
   canvas,
   editor,
@@ -158,6 +164,8 @@ export function EditorBar({
   onMobileSheetChange,
   appRedraw,
 }: {
+  projectId?: string;
+  projectSlug?: string;
   app: Tour;
   canvas: HTMLCanvasElement | null;
   unit: number;
@@ -187,6 +195,7 @@ export function EditorBar({
   const account = useBelgeAccountOptional()!;
   const owner = account.user?.id;
   const isGuest = !owner;
+  const guestStorageKey = tourStorageKey(projectSlug, "guest");
 
   const [cloudStatus, setCloudStatus] = useState<Status>("loading");
   const [view, setView] = useState<Selection>();
@@ -201,7 +210,12 @@ export function EditorBar({
   const [changeCount, setChangeCount] = useState<number>(() => {
     if (typeof window === "undefined" || owner) return 0;
     return countLayoutChanges(
-      readGuestLayout(window.localStorage.getItem(GUEST_LAYOUT_STORAGE_KEY)),
+      readGuestLayout(
+        window.localStorage.getItem(guestStorageKey) ??
+          (projectSlug === "mustafa-selvi"
+            ? window.localStorage.getItem(GUEST_LAYOUT_STORAGE_KEY)
+            : null),
+      ),
     );
   });
 
@@ -420,7 +434,7 @@ export function EditorBar({
     if (!owner) {
       const initialGuest = readGuestLayout(
         typeof window !== "undefined"
-          ? window.localStorage.getItem(GUEST_LAYOUT_STORAGE_KEY)
+          ? window.localStorage.getItem(guestStorageKey)
           : null,
       );
       latestLayoutRef.current = initialGuest;
@@ -429,7 +443,7 @@ export function EditorBar({
         setChangeCount(countLayoutChanges(updated));
         try {
           window.localStorage.setItem(
-            GUEST_LAYOUT_STORAGE_KEY,
+            guestStorageKey,
             serializeGuestLayout(updated),
           );
         } catch {
@@ -475,7 +489,7 @@ export function EditorBar({
       connection.close();
       link.current = null;
     };
-  }, [editor, mode, owner, appRedraw, flushPendingAction]);
+  }, [editor, mode, owner, appRedraw, flushPendingAction, guestStorageKey]);
 
   // Run any furniture mutation safely — even on the VERY FIRST click/keypress from ?mod=orijinal!
   // If switching from original -> personal (or waiting for cloud layout load), queues the action
@@ -1410,7 +1424,7 @@ export function EditorBar({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           action: "save",
-          projectId: "mustafa-selvi",
+          projectId,
           name: clean,
           lastRoomId: currentRoomId ?? null,
           layout: latestLayoutRef.current,
@@ -1454,7 +1468,7 @@ export function EditorBar({
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = "mustafa-selvi-duzen.json";
+    a.download = tourExportFilename(projectSlug, "duzen", "json");
     a.click();
     URL.revokeObjectURL(url);
   }

@@ -91,3 +91,21 @@ Projenin önemli mimari ve tasarımsal kararları kısa ADR kayıtları halinde 
 - **Alternatifler:** `storage.ts` veya `selvi_layouts` şemasını kırıcı biçimde değiştirmek (SHA-256 manifestini ve ana portal geriye uyumunu bozacağı için reddedildi).
 - **Etkilenen bölümler:** `src/app/sanal-tur/{page.tsx,sahne/**,proje/[slug]/**,interior.tsx,editor-bar.tsx}`, `src/lib/sanal-tur/*`, `src/app/api/sanal-tur/{route.ts,surumler/**,canli-baslat/**,disa-aktar/**}`, `db/migrations/014_selvi_layout_versions.sql`.
 - **Yeniden değerlendirme koşulu:** İkinci gerçek mimari proje eklendiğinde `PROJECTS` listesi (`src/lib/sanal-tur/catalog.ts`) genişletilerek çoklu proje dizini otomatik etkinleşir.
+
+### ADR-012 — Çoklu Sanal Tur Platform Motoru ve Tek Komutluk Portal Devri (`T-007`)
+- **Tarih:** 2026-12-25 (Kalıcı mimari ilke)
+- **Karar:** Bu depodaki tüm sanal tur araçları (FPS eşya düzenleyici, duvar mesafe/yükseklik kılavuzları, Dolap & Cihaz, Lazer & Ölçüm, Metraj, Paylaşım/QR `/t/[token]`, Canlı Tur, Sahne kataloğu) **turdan/projeden bağımsız ortak motor** olarak geliştirilir; `mustafa-selvi` bu motoru geliştirmek ve doğrulamak için kullanılan referans sahnedir. Yeni veritabanı tabloları ve API'ler `project_slug` ile kapsamlandırılır (`sanal_tur_paylasimlar` örneğinde olduğu gibi); yeni 3B tur eklendiğinde çekirdek sistem kodu kopyalanmadan doğrudan katalog/varlık tanımıyla tüm yetenekleri devralır. Depo kökünde `README.md` + `MIGRATION.md` eksiksiz dosya haritasıyla güncel tutularak başka bir ajanın *"bu GitHub reposunu sanal tur'a entegre et"* talimatıyla doğrudan entegrasyon yapabilmesi garanti altına alınır.
+- **Gerekçe:** Kullanıcı paralel olarak birden fazla yeni 3B sanal tur üretecek ve hepsini `smitelagwar/muhendislik-site` (`/sanal-tur`) altında tek çatı sistemde yayınlayacaktır; tek projeye gömülü çözümler her yeni turda kod tekrarı ve bakım maliyeti doğurur.
+- **Alternatifler:** Her yeni 3B tur için ayrı kopya UI/düzenleyici yazmak veya yalnız `selvi` sabit adlarına bağlanmak (ölçeklenmediği için reddedildi).
+- **Etkilenen bölümler:** `README.md`, `AGENTS.md`, `MIGRATION.md`, `src/lib/sanal-tur/catalog.ts`, tüm yeni `src/lib/sanal-tur/*`, `src/app/sanal-tur/*`, `src/app/t/[token]/*`, `src/app/api/sanal-tur/*` ve `db/migrations/*`.
+- **Yeniden değerlendirme koşulu:** İkinci 3B tur paketi geldiğinde `selvi_*` tablo/varlık adaptörleri de çoklu `project_slug` sahne sürücü arayüzü (`TourProjectDriver`) altında birleştirilecektir.
+
+
+### ADR-012 — Çoklu Sanal Tur Platform Motoru ve Tek Komutluk Portal Devri (`T-007`)
+- **Tarih:** 2026-12-25 (Kalıcı mimari ilke)
+- **Karar:** Bu depodaki tüm sanal tur araçları (FPS eşya düzenleyici, duvar mesafe/yükseklik kılavuzları, Dolap & Cihaz, Lazer & Ölçüm, Metraj, Paylaşım/QR `/t/[token]`, Canlı Tur, Sahne kataloğu) **turdan/projeden bağımsız ortak motor** olarak geliştirilir; `mustafa-selvi` bu motoru geliştirmek ve doğrulamak için kullanılan referans sahnedir. Yeni veritabanı tabloları ve API'ler `project_slug` ile kapsamlandırılır (`sanal_tur_paylasimlar` örneğinde olduğu gibi); yeni 3B tur eklendiğinde çekirdek sistem kodu kopyalanmadan doğrudan katalog/varlık tanımıyla tüm yetenekleri devralır. Depo kökünde `README.md` + `MIGRATION.md` eksiksiz dosya haritasıyla güncel tutularak başka bir ajanın *"bu GitHub reposunu sanal tur'a entegre et"* talimatıyla doğrudan entegrasyon yapabilmesi garanti altına alınır.
+- **Gerekçe:** Kullanıcı paralel olarak birden fazla yeni 3B sanal tur üretecek ve hepsini `smitelagwar/muhendislik-site` (`/sanal-tur`) altında tek çatı sistemde yayınlayacaktır; tek projeye gömülü çözümler her yeni turda kod tekrarı ve bakım maliyeti doğurur.
+- **Alternatifler:** Her yeni 3B tur için ayrı kopya UI/düzenleyici yazmak veya yalnız `selvi` sabit adlarına bağlanmak (ölçeklenmediği için reddedildi).
+- **Etkilenen bölümler:** `README.md`, `AGENTS.md`, `MIGRATION.md`, `src/lib/sanal-tur/catalog.ts`, tüm yeni `src/lib/sanal-tur/*`, `src/app/sanal-tur/*`, `src/app/t/[token]/*`, `src/app/api/sanal-tur/*` ve `db/migrations/*`.
+- **Yeniden değerlendirme koşulu:** İkinci 3B tur paketi geldiğinde `selvi_*` tablo/varlık adaptörleri de çoklu `project_slug` sahne sürücü arayüzü (`TourProjectDriver`) altında birleştirilecektir.
+

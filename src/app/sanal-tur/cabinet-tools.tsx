@@ -60,9 +60,11 @@ import {
 import { rotateNormalQuarterTurns } from "@/lib/sanal-tur/cabinet-interaction";
 import type { CabinetBridge } from "@/lib/sanal-tur/cabinet-bridge";
 import { playFpsSound } from "@/lib/sanal-tur/fps-audio";
+import {
+  tourExportFilename,
+  tourStorageKey,
+} from "@/lib/sanal-tur/tour-pack";
 import styles from "./cabinet-tools.module.css";
-
-const STORAGE_KEY = "selvi.cabinets.v1";
 
 function unitShort(unit: number): string {
   return unit > 0 ? `D${unit}` : "Ortak";
@@ -90,6 +92,7 @@ type PlacementSession =
   | { kind: "duplicate"; source: PlacedCabinet };
 
 export function CabinetTools({
+  projectSlug = "mustafa-selvi",
   app,
   canvas,
   room,
@@ -101,6 +104,7 @@ export function CabinetTools({
   onHudStateChange,
   bridgeRef,
 }: {
+  projectSlug?: string;
   app: Tour;
   canvas: HTMLCanvasElement;
   room: Room;
@@ -113,13 +117,14 @@ export function CabinetTools({
   onHudStateChange?: (state: CabinetFpsHudState) => void;
   bridgeRef?: MutableRefObject<CabinetBridge | null>;
 }) {
+  const storageKey = tourStorageKey(projectSlug, "cabinets");
   const engineRef = useRef<CabinetEngine | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [store, setStore] = useState<CabinetStore>(() => {
     if (typeof window === "undefined") return createEmptyCabinetStore();
     try {
-      return parseCabinetStore(window.localStorage.getItem(STORAGE_KEY));
+      return parseCabinetStore(window.localStorage.getItem(storageKey));
     } catch {
       return createEmptyCabinetStore();
     }
@@ -161,11 +166,11 @@ export function CabinetTools({
   // Persist to localStorage
   useEffect(() => {
     try {
-      window.localStorage.setItem(STORAGE_KEY, serializeCabinetStore(store));
+      window.localStorage.setItem(storageKey, serializeCabinetStore(store));
     } catch {
       // ignore storage quota errors
     }
-  }, [store]);
+  }, [storageKey, store]);
 
   // Mount Three.js CabinetEngine once per Tour lifecycle (keeps placed cabinets visible even when HUD closes!)
   useEffect(() => {
@@ -937,7 +942,11 @@ export function CabinetTools({
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `mustafa-selvi-dolaplar-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = tourExportFilename(
+      projectSlug,
+      `dolaplar-${new Date().toISOString().slice(0, 10)}`,
+      "json",
+    );
     a.click();
     URL.revokeObjectURL(url);
     setStatusMessage("Dolap listesi JSON olarak indirildi.");

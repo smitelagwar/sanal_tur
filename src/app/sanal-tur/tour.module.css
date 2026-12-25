@@ -1429,18 +1429,23 @@
     pointer-events: none;
   }
   .studio .actions {
-    max-width: calc(100vw - 180px);
+    max-width: calc(100vw - 156px);
     overflow-x: auto;
     scrollbar-width: none;
   }
   .studio .actions::-webkit-scrollbar {
     display: none;
   }
+  .studio .actions button {
+    min-width: 34px;
+    min-height: 34px;
+    flex-shrink: 0;
+  }
   .studio .actions a {
     white-space: nowrap;
-    font-size: 12px;
-    padding: 0 10px;
-    min-height: 36px;
+    font-size: 11.5px;
+    padding: 0 8px;
+    min-height: 34px;
     flex-shrink: 0;
   }
 }

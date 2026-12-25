@@ -6,75 +6,96 @@ import {
   requireSession,
 } from "@/lib/belge-hesap/server/service";
 import { getAccountConfig } from "@/lib/belge-hesap/server/config";
-import {
-  encryptProfile,
-  decryptProfile,
-} from "@/lib/belge-hesap/server/crypto";
 import { isLocalPgFallbackActive } from "@/lib/aistudio-compat/local-pg";
-import { validLayout, type Layout } from "../../sanal-tur/layout-data";
+import { getServerTourProjectBySlug } from "@/lib/sanal-tur/tour-pack-server";
+import {
+  readUserProjectLayout,
+  validateLayoutForProject,
+  validateRoomIdForProject,
+  writeUserProjectLayout,
+} from "@/lib/sanal-tur/layout-store";
 
 export const dynamic = "force-dynamic";
+
+const DEFAULT_PROJECT_ID = "mustafa-selvi";
+
 const reply = (body: unknown, status = 200) =>
   Response.json(body, {
     status,
     headers: { "Cache-Control": "private, no-store" },
   });
+
 async function handle(request: NextRequest) {
   try {
     const { id } = await requireSession(request);
     const config = getAccountConfig()!;
-    const sql = neon(config.databaseUrl),
-      key = "selvi:" + id;
+    const sql = neon(config.databaseUrl);
+
     if (request.method === "GET") {
-      const [row] =
-        await sql`SELECT version,payload,updated_at,last_room_id FROM selvi_layouts WHERE user_id=${id}`;
-      const layout: Layout = row
-        ? JSON.parse(decryptProfile(config, key, row.payload))
-        : {};
+      const requestedId =
+        request.nextUrl.searchParams.get("projectId")?.trim() ||
+        DEFAULT_PROJECT_ID;
+      const project = await getServerTourProjectBySlug(requestedId);
+      if (!project) return reply({ error: "Proje bulunamadı." }, 404);
+
+      const stored = await readUserProjectLayout(sql, config, id, project);
       return reply({
         owner: id,
-        version: row?.version ?? 0,
-        layout,
-        updatedAt: row?.updated_at ?? null,
-        lastRoomId: row?.last_room_id ?? null,
-        hasLayout: !!row,
-        changeCount: Object.keys(layout).length,
-        projectId: "mustafa-selvi",
+        version: stored.version,
+        layout: stored.layout,
+        updatedAt: stored.updatedAt,
+        lastRoomId: stored.lastRoomId,
+        hasLayout: stored.hasLayout,
+        changeCount: Object.keys(stored.layout).length,
+        projectId: project.id,
+        sceneVersion: project.sceneVersion,
         ephemeralStorage: isLocalPgFallbackActive(),
       });
     }
+
     const data = (await readJson(request, 60000)) as {
       owner: string;
       version: number;
       layout: unknown;
       lastRoomId?: unknown;
+      projectId?: unknown;
     };
     if (data?.owner !== id) return reply({}, 403);
+
+    const requestedId =
+      typeof data.projectId === "string" && data.projectId.trim()
+        ? data.projectId.trim()
+        : request.nextUrl.searchParams.get("projectId")?.trim() ||
+          DEFAULT_PROJECT_ID;
+    const project = await getServerTourProjectBySlug(requestedId);
+    if (!project) return reply({ error: "Proje bulunamadı." }, 404);
+
     const { layout, version } = data;
-    const lastRoomId =
-      typeof data.lastRoomId === "number" &&
-      Number.isInteger(data.lastRoomId) &&
-      data.lastRoomId >= 1 &&
-      data.lastRoomId <= 77
-        ? data.lastRoomId
-        : null;
+    const lastRoomId = validateRoomIdForProject(project, data.lastRoomId);
     if (
       !Number.isSafeInteger(version) ||
       version < 0 ||
       version >= 2147483647 ||
-      !validLayout(layout)
-    )
+      !validateLayoutForProject(project, layout)
+    ) {
       return reply({}, 422);
-    const payload = encryptProfile(config, key, JSON.stringify(layout));
-    const [row] =
-      version === 0
-        ? await sql`INSERT INTO selvi_layouts(user_id,version,payload,last_room_id) VALUES(${id},1,${payload},${lastRoomId}) ON CONFLICT DO NOTHING RETURNING version,updated_at`
-        : await sql`UPDATE selvi_layouts SET payload=${payload}, version=version+1, updated_at=now(), last_room_id=COALESCE(${lastRoomId}, last_room_id) WHERE user_id=${id} AND version=${version} RETURNING version,updated_at`;
-    return row
-      ? reply({ version: row.version, updatedAt: row.updated_at })
+    }
+
+    const updated = await writeUserProjectLayout(
+      sql,
+      config,
+      id,
+      project,
+      version,
+      layout,
+      lastRoomId,
+    );
+    return updated
+      ? reply({ version: updated.version, updatedAt: updated.updatedAt })
       : reply({}, 409);
   } catch (err) {
     return reply({}, err instanceof AccountFailure ? err.status : 503);
   }
 }
+
 export { handle as GET, handle as PUT };

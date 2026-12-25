@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
+import { resolvePublicSiteOrigin } from "@/lib/sanal-tur/share";
 import "./globals.css";
 
 const plexSans = localFont({
@@ -24,6 +25,7 @@ const plexMono = localFont({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL(resolvePublicSiteOrigin()),
   title: "Mustafa Selvi | 3B Sanal Tur",
   description:
     "Mustafa Selvi projesinin ikinci katındaki altı daireyi kat planından seçin, odalarda serbestçe yürüyün, eşyaları düzenleyin ve Canlı Tur ile paylaşın.",
@@ -31,15 +33,22 @@ export const metadata: Metadata = {
     title: "Mustafa Selvi | 3B Sanal Tur",
     description:
       "Mustafa Selvi projesinin ikinci katındaki altı daireyi kat planından seçin, odalarda serbestçe yürüyün, eşyaları düzenleyin ve Canlı Tur ile paylaşın.",
+    siteName: "Mustafa Selvi 3B Sanal Tur",
     type: "website",
     locale: "tr_TR",
-    images: ["/selvi/Salon.webp"],
+    images: [
+      {
+        url: "/selvi/Salon.webp",
+        alt: "Mustafa Selvi 3B Sanal Tur · Salon",
+      },
+    ],
   },
   twitter: {
     card: "summary_large_image",
     title: "Mustafa Selvi | 3B Sanal Tur",
     description:
       "Mustafa Selvi projesinin ikinci katındaki altı daireyi kat planından seçin ve odalarda serbestçe yürüyün.",
+    images: ["/selvi/Salon.webp"],
   },
 };
 

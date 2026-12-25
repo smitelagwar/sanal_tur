@@ -16,11 +16,11 @@ import { begin, type Snapshot } from "@/lib/canli-tur/document";
 import { Failure, handle } from "@/lib/canli-tur/server/service";
 import { InvalidDocument } from "@/lib/canli-tur/validate";
 import { validLayout } from "../../../sanal-tur/layout-data";
+import { getServerTourProjectBySlug } from "@/lib/sanal-tur/tour-pack-server";
 
 export const dynamic = "force-dynamic";
 
 const ALLOWED_LAYERS = new Set(["electrical", "decor", "site"]);
-const ALLOWED_UNITS = new Set([0, 10, 11, 12, 13, 14, 15]);
 
 const reply = (body: unknown, status = 200) =>
   Response.json(body, {
@@ -49,7 +49,8 @@ export async function POST(request: NextRequest) {
 
     const projectId =
       typeof body.projectId === "string" ? body.projectId.trim() : "mustafa-selvi";
-    if (projectId !== "mustafa-selvi") {
+    const project = await getServerTourProjectBySlug(projectId);
+    if (!project || !project.capabilities.liveTour) {
       return reply({ error: "Bu proje için Canlı Tur henüz desteklenmiyor." }, 422);
     }
 
@@ -58,12 +59,13 @@ export async function POST(request: NextRequest) {
       return reply({ error: "Görüşme başlığı 1–120 karakter olmalıdır." }, 422);
     }
 
+    const allowedUnits = new Set(project.units);
     const rawUnits = Array.isArray(body.units) ? body.units : [];
     const units = [
       ...new Set(
         rawUnits
           .map((u) => Number(u))
-          .filter((u) => Number.isInteger(u) && ALLOWED_UNITS.has(u)),
+          .filter((u) => Number.isInteger(u) && allowedUnits.has(u)),
       ),
     ];
     if (!units.length) {
@@ -106,7 +108,7 @@ export async function POST(request: NextRequest) {
       const [row] = await sql`
         SELECT id, payload
         FROM selvi_layout_versions
-        WHERE id = ${versionId} AND user_id = ${userId} AND project_id = ${projectId}
+        WHERE id = ${versionId} AND user_id = ${userId} AND project_id = ${project.id}
       `;
       if (!row) {
         return reply({ error: "Seçilen sürüm bulunamadı." }, 404);

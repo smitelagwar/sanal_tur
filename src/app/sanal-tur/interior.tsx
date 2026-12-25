@@ -10,6 +10,7 @@ import {
   Expand,
   Images,
   Moon,
+  Share2,
   Sun,
   X,
 } from "lucide-react";
@@ -17,6 +18,13 @@ import type { Room, Pose, Tour } from "./tour";
 import type { SofaEnhancerHandle } from "./sofas";
 import type { Layout } from "./layout-data";
 import { useBelgeAccountOptional } from "@/components/belge-hesap/account-provider";
+import {
+  MUSTAFA_SELVI_PROJECT,
+  unitDisplayName,
+  unitShortName,
+  type TourProject,
+} from "@/lib/sanal-tur/catalog";
+import { tourStorageKey } from "@/lib/sanal-tur/tour-pack";
 import {
   readSahneSettings,
   writeRememberedRoom,
@@ -31,14 +39,12 @@ import { EditorBar, type TourMode } from "./editor-bar";
 import { LaserTools, type LaserFpsHudState } from "./laser-tools";
 import { CabinetTools, type CabinetFpsHudState } from "./cabinet-tools";
 import { MetrajPanel } from "./metraj-panel";
+import { TourShareModal } from "./share-modal";
+import type { PublicShareContext } from "@/lib/sanal-tur/share";
 import type { CabinetBridge } from "@/lib/sanal-tur/cabinet-bridge";
 import styles from "./tour.module.css";
 
 type Panel = "plan" | "help" | "gallery" | null;
-
-function unitShort(id: number) {
-  return id ? "D" + id : "Ortak";
-}
 
 type VersionSnapshot = {
   id: string;
@@ -48,41 +54,6 @@ type VersionSnapshot = {
   changeCount: number;
   layout: Layout;
 };
-
-const gallery = [
-  ["Salon", "Salon"],
-  ["Kiler", "Kiler ve çamaşır bölümü"],
-  ["Mutfak", "Mutfak"],
-  ["Ankastre", "Mutfak · Ankastre detayı"],
-  ["Oturma", "Oturma odası"],
-  ["Yatak", "Yatak odası"],
-  ["Genc", "Daire 10 · Çocuk odası"],
-  ["D14", "Daire 14 · Çocuk odası"],
-  ["Antre", "Antre"],
-  ["Banyo", "Banyo"],
-  ["Balkon", "Balkon"],
-  ["MutfakB", "Daire 15 · Mutfak"],
-  ["SalonB", "Daire 15 · Salon"],
-  ["Raf", "Daire 15 · Kiler"],
-  ["Makineler", "Daire 15 · Gece holü"],
-  ["Asansor", "Kat holü · Asansör"],
-  ["Kapi", "Daire 12 · Çelik kapı"],
-  ["Yangin", "Ortak hol · Yangın dolabı"],
-  ["Tavan", "Banyo · Clip-in tavan"],
-  ["WC", "Daire 10 · WC"],
-  ["Lavabo", "Daire 10 · Lavabo"],
-  ["WC2", "Daire 15 · WC"],
-  ["Avize", "Salon · Aydınlatma"],
-  ["GencB", "Daire 15 · Çocuk odası"],
-  ["YatakB", "Daire 15 · Yatak odası"],
-  ["Aksam", "Yatak odası · Akşam"],
-  ["SalonAksam", "Salon · Akşam"],
-  ["MutfakAksam", "Daire 15 · Mutfak · Akşam"],
-];
-const units = [10, 11, 12, 13, 14, 15, 0];
-function unitName(id: number) {
-  return id ? "Daire " + id : "Ortak alan";
-}
 function area(room: Room) {
   return (
     room.area.toLocaleString("tr-TR", {
@@ -187,6 +158,7 @@ function Floor({
 }
 
 export default function Interior({
+  project = MUSTAFA_SELVI_PROJECT,
   rooms,
   initialRoomId,
   mode = "personal",
@@ -194,7 +166,9 @@ export default function Interior({
   initialCompare = false,
   initialNight = false,
   returnHref = "/sanal-tur",
+  publicShare,
 }: {
+  project?: TourProject;
   rooms: Room[];
   initialRoomId?: number;
   mode?: TourMode;
@@ -205,6 +179,7 @@ export default function Interior({
   returnHref?: string;
   projectTitle?: string;
   projectFloor?: string;
+  publicShare?: PublicShareContext;
 }) {
   const first = useMemo(
     () =>
@@ -236,6 +211,7 @@ export default function Interior({
   const cabinetBridgeRef = useRef<CabinetBridge | null>(null);
   const [slot, setSlot] = useState<WorkspaceSlot>("move");
   const [metrajOpen, setMetrajOpen] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
   const [catalogOpen, setCatalogOpen] = useState(false);
   const [mobileSheetOpen, setMobileSheetOpen] = useState(false);
   const [catalogToggleSeq, setCatalogToggleSeq] = useState(0);
@@ -400,7 +376,7 @@ export default function Interior({
   useEffect(() => {
     if (busy) return;
     if (readSahneSettings().rememberLastRoom) {
-      writeRememberedRoom("mustafa-selvi", room.id);
+      writeRememberedRoom(project.id, room.id);
     }
     if (activeMode === "personal" && account.user?.id) {
       fetch("/api/sanal-tur/surumler", {
@@ -408,12 +384,12 @@ export default function Interior({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           action: "touch-room",
-          projectId: "mustafa-selvi",
+          projectId: project.id,
           lastRoomId: room.id,
         }),
       }).catch(() => {});
     }
-  }, [room.id, busy, activeMode, account.user?.id]);
+  }, [project.id, room.id, busy, activeMode, account.user?.id]);
 
   // Unified Desktop FPS Keyboard Shortcut Router (1-5, Tab/I, J, M, L, [/], V, N, H/?)
   useEffect(() => {
@@ -432,6 +408,11 @@ export default function Interior({
       if (event.code === "Escape") {
         if (document.pointerLockElement === canvas.current) {
           document.exitPointerLock();
+          return;
+        }
+        if (shareOpen) {
+          event.preventDefault();
+          setShareOpen(false);
           return;
         }
         if (metrajOpen) {
@@ -460,6 +441,7 @@ export default function Interior({
       const blocked =
         busy ||
         failed ||
+        shareOpen ||
         account.dialogOpen ||
         restoreOpen ||
         editorModalOpen ||
@@ -574,6 +556,7 @@ export default function Interior({
   }, [
     panel,
     metrajOpen,
+    shareOpen,
     catalogOpen,
     busy,
     failed,
@@ -591,13 +574,26 @@ export default function Interior({
   useEffect(() => {
     panelRef.current = panel;
     app?.pause(
-      !!panel || account.dialogOpen || restoreOpen || editorModalOpen || metrajOpen,
+      !!panel ||
+        shareOpen ||
+        account.dialogOpen ||
+        restoreOpen ||
+        editorModalOpen ||
+        metrajOpen,
     );
     const modal = dialog.current!;
     if (panel) {
       if (!modal.open) modal.showModal();
     } else modal.close();
-  }, [panel, app, account.dialogOpen, restoreOpen, editorModalOpen, metrajOpen]);
+  }, [
+    panel,
+    app,
+    shareOpen,
+    account.dialogOpen,
+    restoreOpen,
+    editorModalOpen,
+    metrajOpen,
+  ]);
 
   const appRedraw = useCallback(() => {
     tour.current?.redraw();
@@ -608,7 +604,10 @@ export default function Interior({
     setRestoreBusy(true);
     setRestoreErr(null);
     try {
-      const curRes = await fetch("/api/sanal-tur", { cache: "no-store" });
+      const curRes = await fetch(
+        `/api/sanal-tur?projectId=${encodeURIComponent(project.id)}`,
+        { cache: "no-store" },
+      );
       if (!curRes.ok) throw new Error("Güncel sürüm bilgisi alınamadı.");
       const curJson = (await curRes.json()) as { version: number };
       const res = await fetch("/api/sanal-tur/surumler", {
@@ -616,7 +615,7 @@ export default function Interior({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           action: "restore",
-          projectId: "mustafa-selvi",
+          projectId: project.id,
           source: "version",
           versionId: versionMeta.id,
           expectedVersion: curJson.version,
@@ -631,7 +630,9 @@ export default function Interior({
       }
       if (!res.ok) throw new Error("Geri yükleme tamamlanamadı.");
       try {
-        window.localStorage.removeItem("selvi.v1." + account.user.id);
+        window.localStorage.removeItem(
+          tourStorageKey(project.slug, "account", account.user.id),
+        );
       } catch {
         // ignore
       }
@@ -671,8 +672,8 @@ export default function Interior({
     };
   }, []);
   useEffect(() => {
-    if (panel || busy || metrajOpen || catalogOpen) releaseStick();
-  }, [panel, busy, metrajOpen, catalogOpen]);
+    if (panel || busy || metrajOpen || shareOpen || catalogOpen) releaseStick();
+  }, [panel, busy, metrajOpen, shareOpen, catalogOpen]);
   function startStick(e: PointerEvent<HTMLDivElement>) {
     if (origin.current || !pad.current || e.button !== 0) return;
     e.preventDefault();
@@ -712,8 +713,14 @@ export default function Interior({
     setUnit(room.unit);
     setPanel("plan");
   };
+  const gallerySlides = project.gallery;
+  const activeSlide = gallerySlides[image] ?? gallerySlides[0];
   const photo = (d: number) =>
-    setImage((i) => (i + d + gallery.length) % gallery.length);
+    setImage(
+      (i) =>
+        (i + d + Math.max(1, gallerySlides.length)) %
+        Math.max(1, gallerySlides.length),
+    );
 
   const handleSelectSlot = useCallback((next: WorkspaceSlot) => {
     setMetrajOpen(false);
@@ -729,7 +736,12 @@ export default function Interior({
   }, []);
 
   const overlayOpen =
-    !!panel || metrajOpen || account.dialogOpen || restoreOpen || editorModalOpen;
+    !!panel ||
+    metrajOpen ||
+    shareOpen ||
+    account.dialogOpen ||
+    restoreOpen ||
+    editorModalOpen;
 
   return (
     <div
@@ -751,7 +763,7 @@ export default function Interior({
       />
       {(busy || failed) && (
         <div className={styles.cover}>
-          <Image src="/selvi/Salon.webp" alt="" fill unoptimized priority />
+          <Image src={project.coverImage} alt="" fill unoptimized priority />
           <div role="status">
             {failed ? (
               <>
@@ -776,7 +788,7 @@ export default function Interior({
       {/* Minimal unboxed room whisper when locked in FPS mode */}
       {!busy && !failed && locked && (
         <div className={styles.fpsRoomBadge} aria-hidden="true">
-          {unitShort(room.unit)} · {room.label}
+          {unitShortName(room.unit, project.unitLabels)} · {room.label}
           {compareOriginal ? " · Orijinal (B: Düzenime dön)" : ""}
         </div>
       )}
@@ -784,9 +796,11 @@ export default function Interior({
       {/* Streamlined Top Header (ZERO competing mode buttons — all tools live in the unified bottom dock!) */}
       <header className={styles.header}>
         <div className={styles.brand}>
-          <Link prefetch={false} href={returnHref} aria-label="Kataloğa dön">
-            <ArrowLeft />
-          </Link>
+          {!publicShare && (
+            <Link prefetch={false} href={returnHref} aria-label="Kataloğa dön">
+              <ArrowLeft />
+            </Link>
+          )}
           <button
             type="button"
             className={styles.roomChip}
@@ -795,16 +809,20 @@ export default function Interior({
             title="Kat planı (M)"
             disabled={busy || failed}
           >
-            <span className={styles.roomChipUnit}>{unitShort(room.unit)}</span>
+            <span className={styles.roomChipUnit}>
+              {unitShortName(room.unit, project.unitLabels)}
+            </span>
             <strong>{room.label}</strong>
             <span className={styles.roomChipArea}>{area(room)}</span>
             <ChevronDown size={15} />
           </button>
         </div>
         <div className={styles.actions}>
-          <Link prefetch={false} href="/sanal-tur?sekme=gorusmelerim">
-            Canlı Tur
-          </Link>
+          {!publicShare && (
+            <Link prefetch={false} href="/sanal-tur?sekme=gorusmelerim">
+              Canlı Tur
+            </Link>
+          )}
           <button
             aria-label={night ? "Gündüz" : "Akşam"}
             title={night ? "Gündüz (N)" : "Akşam (N)"}
@@ -812,6 +830,20 @@ export default function Interior({
             onClick={() => setNight(tour.current?.toggle() ?? false)}
           >
             {night ? <Sun /> : <Moon />}
+          </button>
+          <button
+            type="button"
+            aria-label="Paylaş ve QR kod"
+            title="Paylaş ve QR Kod"
+            data-testid="tour-share-btn"
+            onClick={() => {
+              if (document.pointerLockElement) document.exitPointerLock();
+              setMetrajOpen(false);
+              setPanel(null);
+              setShareOpen(true);
+            }}
+          >
+            <Share2 />
           </button>
           <button
             aria-label="Render galerisi"
@@ -848,8 +880,16 @@ export default function Interior({
         <>
           {activeMode === "original" && (
             <div className={styles.modeBanner} role="status">
-              <strong>Orijinal görünüm</strong>
-              <span>Salt okunur · Kişisel kaydınız etkilenmez</span>
+              <strong>
+                {publicShare ? "Paylaşılan görünüm" : "Orijinal görünüm"}
+              </strong>
+              <span>
+                {publicShare?.note
+                  ? publicShare.note
+                  : publicShare
+                    ? "Salt okunur · Giriş gerektirmez"
+                    : "Salt okunur · Kişisel kaydınız etkilenmez"}
+              </span>
             </div>
           )}
 
@@ -971,6 +1011,8 @@ export default function Interior({
 
       {app && !busy && !failed && (
         <EditorBar
+          projectId={project.id}
+          projectSlug={project.slug}
           app={app}
           canvas={canvas.current}
           unit={room.unit}
@@ -1003,6 +1045,7 @@ export default function Interior({
       )}
       {app && canvas.current && (
         <LaserTools
+          projectSlug={project.slug}
           app={app}
           canvas={canvas.current}
           room={room}
@@ -1020,6 +1063,7 @@ export default function Interior({
       )}
       {app && canvas.current && (
         <CabinetTools
+          projectSlug={project.slug}
           app={app}
           canvas={canvas.current}
           room={room}
@@ -1035,6 +1079,7 @@ export default function Interior({
       )}
       {metrajOpen && grid && (
         <MetrajPanel
+          projectSlug={project.slug}
           grid={grid}
           rooms={rooms}
           currentRoom={room}
@@ -1127,9 +1172,9 @@ export default function Interior({
                     value={unit}
                     onChange={(e) => setUnit(+e.target.value)}
                   >
-                    {units.map((u) => (
+                    {project.units.map((u) => (
                       <option key={u} value={u}>
-                        {unitName(u)}
+                        {unitDisplayName(u, project.unitLabels)}
                       </option>
                     ))}
                   </select>
@@ -1192,11 +1237,11 @@ export default function Interior({
               </p>
             </>
           )}
-          {panel === "gallery" && (
+          {panel === "gallery" && activeSlide && (
             <>
               <Image
-                src={"/selvi/" + gallery[image][0] + ".webp"}
-                alt={gallery[image][1]}
+                src={activeSlide.src}
+                alt={activeSlide.title}
                 width={1920}
                 height={1200}
                 unoptimized
@@ -1210,9 +1255,9 @@ export default function Interior({
                 </button>
                 <div>
                   <small>
-                    THREE.JS &nbsp; / &nbsp; {image + 1} – {gallery.length}
+                    THREE.JS &nbsp; / &nbsp; {image + 1} – {gallerySlides.length}
                   </small>
-                  <h2>{gallery[image][1]}</h2>
+                  <h2>{activeSlide.title}</h2>
                 </div>
                 <button
                   aria-label="Sonraki render"
@@ -1225,6 +1270,16 @@ export default function Interior({
           )}
         </section>
       </dialog>
+      {shareOpen && (
+        <TourShareModal
+          project={project}
+          currentRoom={room}
+          initialScope={publicShare?.scope ?? "room"}
+          initialLighting={night ? "night" : "day"}
+          lockedPublicShare={publicShare}
+          onClose={() => setShareOpen(false)}
+        />
+      )}
     </div>
   );
 }

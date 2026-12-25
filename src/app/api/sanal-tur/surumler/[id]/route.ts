@@ -6,8 +6,14 @@ import {
 } from "@/lib/belge-hesap/server/service";
 import { getAccountConfig } from "@/lib/belge-hesap/server/config";
 import { decryptProfile } from "@/lib/belge-hesap/server/crypto";
-import { validLayout, type Layout } from "../../../../sanal-tur/layout-data";
+import type { Layout } from "../../../../sanal-tur/layout-data";
 import { computeLayoutDiff } from "@/lib/sanal-tur/layout-diff";
+import { computeGenericLayoutDiff } from "@/lib/sanal-tur/glb-scene-adapter";
+import { getServerTourProjectBySlug } from "@/lib/sanal-tur/tour-pack-server";
+import {
+  isLegacySelviProject,
+  validateLayoutForProject,
+} from "@/lib/sanal-tur/layout-store";
 
 export const dynamic = "force-dynamic";
 
@@ -44,26 +50,38 @@ export async function GET(
     `;
     if (!row) return reply({}, 404);
 
-    const layout: Layout = JSON.parse(
+    const projectId = String(row.project_id);
+    const project = await getServerTourProjectBySlug(projectId);
+    const layout = JSON.parse(
       decryptProfile(
         config,
         `selvi-ver:${userId}:${row.id}`,
         String(row.payload),
       ),
     );
-    if (!validLayout(layout)) return reply({}, 422);
+    if (project && !validateLayoutForProject(project, layout)) {
+      return reply({}, 422);
+    }
+
+    const diff =
+      project && isLegacySelviProject(project)
+        ? computeLayoutDiff(layout as Layout)
+        : computeGenericLayoutDiff(
+            layout as Record<string, unknown>,
+            project?.title ?? projectId,
+          );
 
     return reply({
       id: String(row.id),
-      projectId: String(row.project_id),
+      projectId,
       sceneVersion: String(row.scene_version),
       name: String(row.name),
       kind: String(row.kind),
       lastRoomId: row.last_room_id ? Number(row.last_room_id) : null,
-      changeCount: Number(row.change_count ?? Object.keys(layout).length),
+      changeCount: Number(row.change_count ?? Object.keys(layout ?? {}).length),
       createdAt: toIso(row.created_at),
       layout,
-      diff: computeLayoutDiff(layout),
+      diff,
     });
   } catch (err) {
     return reply({}, err instanceof AccountFailure ? err.status : 503);

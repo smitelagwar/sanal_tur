@@ -19,6 +19,7 @@ import {
   type PieceExclusionRecord,
   type UnitRawMetraj,
 } from "@/lib/sanal-tur/metraj-engine";
+import { tourExportFilename } from "@/lib/sanal-tur/tour-pack";
 import styles from "./metraj-panel.module.css";
 
 const UNITS = [10, 11, 12, 13, 14, 15, 0] as const;
@@ -65,12 +66,14 @@ const UNIT_METRAJ_CACHE = new Map<number, UnitRawMetraj>();
 let cachedShellMesh: ArchitecturalMeshData | null = null;
 
 export function MetrajPanel({
+  projectSlug = "mustafa-selvi",
   grid,
   rooms,
   currentRoom,
   onClose,
   onGoToRoom,
 }: {
+  projectSlug?: string;
   grid: Uint8Array;
   rooms: Room[];
   currentRoom: Room;
@@ -256,7 +259,11 @@ export function MetrajPanel({
       : "";
     const a = document.createElement("a");
     a.href = url;
-    a.download = `mustafa-selvi-${unitSlug}${roomSlug}-metraj.csv`;
+    a.download = tourExportFilename(
+      projectSlug,
+      `${unitSlug}${roomSlug}-metraj`,
+      "csv",
+    );
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);

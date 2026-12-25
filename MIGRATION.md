@@ -1,10 +1,22 @@
 # MIGRATION.md — Taşıma ve Ana Projeye Geri Entegrasyon Rehberi
 
-Bu belge, bu AI Studio deposunda geliştirilen değişikliklerin ana mühendislik portalına (`smitelagwar/muhendislik-site`) güvenli ve kayıpsız biçimde geri aktarılması için tek yetkili rehberdir.
+Bu belge, bu AI Studio deposunda geliştirilen **Çoklu 3B Sanal Tur Platform Motorunun** ana mühendislik portalına (`smitelagwar/muhendislik-site` · **İnşa Blog** · `https://muhendislik-site.vercel.app/sanal-tur`) güvenli, eksiksiz ve kayıpsız biçimde geri aktarılması için tek yetkili rehberdir.
+
+## 0. Devir Alan Yapay Zekâ Ajanı İçin Hızlı Entegrasyon Özeti
+
+Kullanıcı sana bu GitHub deposunu verip **"bu GitHub reposunu sanal tur'a entegre et"** dediğinde bilmen gereken her şey:
+
+1. **Bu depo ne amaçla kuruldu?** `smitelagwar/muhendislik-site` içindeki `/sanal-tur` modülü başlangıç temeli olarak alındı; üzerine **Evrensel Çoklu Tur Motoru (`TourPack v1` standardı)** ile **tüm gelecek 3B sanal turlarda ortak kullanılacak platform sistemi** (drop-in `public/tours/<slug>/pack.json` keşfi, evrensel GLB 3B yürüyüş/düzenleyici, otomatik kat planı, Sahne V2 katalog, oyun benzeri FPS eşya taşıma + duvar kenar/yükseklik kılavuzları, görsel parametrik Dolap & Cihaz, Lazer & Ölçüm, Otomatik Metraj, 36 ultra gerçekçi koltuk, Canlı Tur iyileştirmeleri ve `/t/[token]` girişsiz misafir paylaşım + QR sunum kartı) geliştirildi. `mustafa-selvi` bu motorun **referans sahnesidir**; yeni 3B turlar sıfır kod değişikliğiyle `public/tours/<slug>/pack.json` bırakılarak eklenir (`T-007`, `ADR-012`).
+2. **Entegrasyon 4 adımda biter:**
+   - **Adım A — Ürün dosyalarını kopyala:** Bölüm 6'daki *"Geri Taşınacak Dosyalar"* listesini (`src/app/sanal-tur/**`, `src/app/t/[token]/**`, `src/app/api/sanal-tur/**`, `src/lib/sanal-tur/**`, `src/lib/canli-tur/**`, `public/fonts/sahne/**`, `scripts/tourpack.mjs`, `docs/TOURPACK.md`, `db/migrations/014`, `015` & `016`, `tests/sanal-tur/**`) ana portalın `main` dalına aktar; *"Taşınmaması Gereken"* AI Studio dosyalarını kesinlikle dışarıda bırak.
+   - **Adım B — Ana portalda 3 küçük kanca ekle:** Bölüm 6'daki `src/lib/site-auth/policy.ts`, `src/proxy.ts` ve `src/components/site-shell.tsx` satırlarını ekleyerek `/t/[token]` ve `/t/[token]/gorsel` yollarını `/p/[token]`–`/b/[token]` desenine bağla.
+   - **Adım C — Veritabanı & ortam:** `014_selvi_layout_versions.sql`, `015_sanal_tur_paylasim.sql` ve `016_tour_pack_layouts.sql` geçişlerini uygula; `NEXT_PUBLIC_SITE_URL=https://muhendislik-site.vercel.app` tanımlı olsun (`qrcode` ve diğer tüm çalışma zamanı paketleri ana portalda zaten mevcut).
+   - **Adım D — Doğrula:** Bölüm 7'deki test komutları + `npm run tourpack:validate` + `npm run build` ile sıfır hata doğrula.
 
 ## 1. Kaynak ve Temel Sürüm Bilgisi
 
 - **Orijinal GitHub deposu:** `https://github.com/smitelagwar/muhendislik-site` (`main` dalı)
+- **Canlı portal ve Sanal Tur adresi:** `https://muhendislik-site.vercel.app` · Sanal Tur: `https://muhendislik-site.vercel.app/sanal-tur` · Marka: `İnşa Blog` *(yönetici giriş bilgileri güvenlik gereği depo/belge dosyalarında tutulmaz)*
 - **Kaynak commit kimliği:** `c308961b9d062b8c9453272ed9ab9508417145cc`
 - **İlk taşınan sürüm:** `0.1.0-baseline` (2026-12-18) · Güncel: `0.2.0-sahne`
 - **Sahne sürümü:** `selvi-8ee10db5` (manifest: `src/lib/canli-tur/selvi-8ee10db5.json` — 69/69 SHA-256 doğrulandı)
@@ -56,10 +68,11 @@ Aşağıdaki dizin ve dosyalar kaynaktan orijinal yolları ve dosya adlarıyla b
 
 ## 4. Eklenen Bağımlılıklar, Ortam Değişkenleri ve Veri Sözleşmeleri
 
-- **Ana projede zaten bulunan (aynı/uyumlu sürümlerle kurulan) paketler:** `three@0.172.0`, `@types/three@0.172.0`, `zod@^4.4.3`, `bcryptjs@^3.0.3`, `@types/bcryptjs@^2.4.6`, `@neondatabase/serverless@^1.1.0`, `radix-ui@^1.4.3`, `server-only`, `tsx@^4.20.0`, `playwright@^1.66.1`, `esbuild@^0.28.2`.
+- **Ana projede zaten bulunan (aynı/uyumlu sürümlerle kurulan) paketler:** `three@0.172.0`, `@types/three@0.172.0`, `zod@^4.4.3`, `bcryptjs@^3.0.3`, `@types/bcryptjs@^2.4.6`, `@neondatabase/serverless@^1.1.0`, `radix-ui@^1.4.3`, `qrcode` (`@types/qrcode` — ana portalda `qrcode` zaten kurulu!), `server-only`, `tsx@^4.20.0`, `playwright@^1.66.1`, `esbuild@^0.28.2`.
 - **Yalnız AI Studio yerel veritabanı için eklenen paket:** `@electric-sql/pglite@0.5.10` (ana projeye taşınması gerekmez; testlerde zaten kullanılıyorsa korunabilir).
 - **Gerekli ortam değişkeni adları (üretim / gerçek ortam — değerler burada tutulmaz):**
   - Zorunlu (Hesap + Kişisel Düzen + Canlı Tur): `DATABASE_URL`, `BELGE_ACCOUNT_ENABLED`, `CANLI_TUR_ENABLED`, `BELGE_ACCOUNT_PROFILE_KEY`, `BELGE_ACCOUNT_RATE_SALT`.
+  - Önerilen (Sosyal Medya OpenGraph/Twitter kartları ve kanonik paylaşım bağlantıları): `NEXT_PUBLIC_SITE_URL=https://muhendislik-site.vercel.app` (tanımlı değilse `VERCEL_PROJECT_PRODUCTION_URL` → `SITE_URL` → `APP_URL` → `https://muhendislik-site.vercel.app` sırasıyla okunur).
   - İsteğe bağlı (kısıtlı ağ/NAT ses aktarımı): `TURN_URL`, `TURN_USERNAME`, `TURN_CREDENTIAL`.
   - İsteğe bağlı (yerel/çevrimdışı varlık taşınabilirliği): `SELVI_ASSETS_DIR`, `SELVI_CACHE_DIR`, `SELVI_ASSETS_BASE_URL`.
   - AI Studio şablon değişkenleri (yalnız AI özellik eklenirse): `GEMINI_API_KEY`, `APP_URL`.
@@ -69,27 +82,53 @@ Aşağıdaki dizin ve dosyalar kaynaktan orijinal yolları ve dosya adlarıyla b
 
 > **Devir bağlamı:** Bu depo yeni bir GitHub deposu olarak paylaşılacak ve ana projeye (`smitelagwar/muhendislik-site`) erişimi olan başka bir yapay zekâ ajanı tarafından entegre edilecektir. Ana proje bu sırada bağımsız ilerlemiş olabileceği için tüm farklar başlangıç commit'ine (`c308961b`) göre burada izlenir; yeni depo adından ve ortamdan bağımsızdır.
 
-- **Ana projeye aktarılacak yeni/değiştirilen ürün dosyaları (`0.2.0-sahne`):**
-  - `db/migrations/014_selvi_layout_versions.sql` (`selvi_layouts.last_room_id` + `selvi_layout_versions` tablosu; katkısız/geriye uyumlu)
-  - `public/fonts/sahne/*.woff2` (çevrimdışı `Inter Tight Variable` ve `Manrope Variable`)
-  - `src/lib/sanal-tur/{catalog,layout-diff,plan-svg,settings}.ts`
-  - `src/app/sanal-tur/page.tsx`, `src/app/sanal-tur/sahne.module.css`, `src/app/sanal-tur/sahne/*.tsx`
-  - `src/app/sanal-tur/proje/[slug]/{page,proje-client}.tsx`
-  - `src/app/sanal-tur/{interior.tsx,editor-bar.tsx,tour.module.css}` ve `src/app/sanal-tur/canli/studio.tsx` (1 geri link satırı)
-  - `src/app/api/sanal-tur/route.ts` ve `src/app/api/sanal-tur/{surumler,canli-baslat,disa-aktar}/**`
-  - `tests/sanal-tur/sahne.test.ts`
+- **Ana projeye aktarılacak yeni/değiştirilen ürün dosyaları (başlangıç commit'i `c308961b` sonrası tüm platform geliştirmeleri):**
+  - **SQL geçişleri (`db/migrations/`):**
+    - `014_selvi_layout_versions.sql` (`selvi_layouts.last_room_id` + `selvi_layout_versions` şifreli adlandırılmış sürüm/kurtarma tablosu; geriye uyumlu)
+    - `015_sanal_tur_paylasim.sql` (`sanal_tur_paylasimlar` tablosu — `project_slug` kapsamlı `/t/[token]` kısa misafir paylaşımı, süre, sunum notu, görüntülenme sayacı ve anlık iptal)
+    - `016_tour_pack_layouts.sql` (`tour_layouts` tablosu — `belge_account_users(id)` referanslı, tüm yeni `TourPack v1` projeleri için proje bazlı izole şifreli düzen deposu; eski `selvi_layouts` dokunulmadan korunur)
+  - **Çevrimdışı fontlar:** `public/fonts/sahne/*.woff2` (`Inter Tight Variable` ve `Manrope Variable`)
+  - **Ortak motor kütüphanesi (`src/lib/sanal-tur/` — 25 modül, tamamen taşınabilir):**
+    - **TourPack v1 Çoklu Tur Motoru:** `tour-pack.ts` (Zod şeması, semantik + güvenlik doğrulayıcısı, izole `tourStorageKey` / `tourExportFilename` / `formatTourUnitName`), `tour-pack-server.ts` (`public/tours/<slug>/pack.json` + `roomsFile` güvenli disk keşfi), `packs/mustafa-selvi.pack.ts` (referans paket), `plan-auto.ts` (`auto-rooms` otomatik SVG kat planı), `layout-store.ts` (çoklu proje şifreli düzen deposu yönlendiricisi), `glb-scene-adapter.ts` (Türkçe/İngilizce sabit kabuk vs taşınabilir eşya sınıflandırıcı, yüzey metrajı ve taslak serileştirici)
+    - Katalog, plan, ayar, fark: `catalog.ts`, `plan-svg.ts`, `settings.ts`, `layout-diff.ts`
+    - FPS eşya düzenleyici, canlı geometri sınırları ve ses: `fps-workspace.ts`, `fps-builder.ts`, `fps-audio.ts`, `live-piece-bounds.ts`
+    - Parametrik Dolap & Cihaz: `cabinet-catalog.ts`, `cabinet-parametric.ts`, `cabinet-preview.ts`, `cabinet-interaction.ts`, `cabinet-bridge.ts`
+    - Lazer & Ölçüm, Metraj ve Koltuk geometrisi: `laser-math.ts`, `metraj-engine.ts`, `sofa-geometry.ts`
+    - Kısa `/t/[token]` paylaşım & QR sunum kartı: `share.ts`, `share-store.ts`, `qr-render.ts`
+  - **3B Sanal Tur arayüz ve motor modülleri (`src/app/sanal-tur/`):**
+    - Sahne V2 katalog & proje girişi: `page.tsx`, `sahne.module.css`, `sahne/*.tsx` (evrensel `plan-svg.tsx`: `svg-paths` / `image` / `auto-rooms`), `proje/[slug]/{page,proje-client}.tsx` (sürücü seçici: `selvi-kat-bin-v1` vs `glb-scene-v1`)
+    - Evrensel GLB 3B yürüyüş & düzenleme motoru: `glb-tour-viewer.tsx` (`GLTFLoader`, WASD/bakış, tıklayıp seçme/90° döndürme/gizleme/geri alma, otomatik yüzey metrajı, gündüz/gece ışık, kat planı, QR paylaşım)
+    - Çekirdek sahne kabuğu, FPS çalışma alanı & kütüphane: `interior.tsx`, `editor-bar.tsx`, `library.tsx`, `tour.module.css`, `fps-builder-engine.ts`, `fps-builder.module.css`
+    - Dolap & Cihaz: `cabinet-engine.ts`, `cabinet-thumb.tsx`, `cabinet-tools.tsx`, `cabinet-tools.module.css`
+    - Lazer & Ölçüm + Metraj: `laser-engine.ts`, `laser-tools.tsx`, `laser-tools.module.css`, `metraj-panel.tsx`, `metraj-panel.module.css`
+    - Paylaşım/QR modalı & 36 ultra gerçekçi koltuk: `share-modal.tsx`, `share-modal.module.css`, `sofas.ts`, `sofa-materials.ts`
+    - Canlı Tur geliştirmeleri (`src/lib/canli-tur/{stroke,validate,transport}.ts`, `src/app/sanal-tur/canli/{annotation-layer,hit-test,laser}.ts`, `call.tsx`, `studio.tsx`, `studio.module.css`, `src/app/sanal-tur/katil/page.tsx`)
+  - **Girişsiz kısa misafir paylaşım yolları (`src/app/t/[token]/`):**
+    - `src/app/t/[token]/page.tsx` ve `src/app/t/[token]/gorsel/route.ts` (`/p/[token]` ve `/b/[token]` ile aynı desende girişsiz 3B sanal tur ve çerezsiz OG önizleme görseli; `.webp`/`.png`/`.jpg` desteği)
+  - **API uçları (`src/app/api/sanal-tur/`):** `route.ts`, `paketler/**`, `surumler/**`, `canli-baslat/**`, `disa-aktar/**`, `paylasim/**`
+  - **TourPack CLI & Rehber:** `scripts/tourpack.mjs` (`tourpack:validate`, `tourpack:new`, `tourpack:manifest` komutları) ve `docs/TOURPACK.md`
+  - **Birim testleri (`tests/sanal-tur/` — 11 test dosyası, 82 test):** `tour-pack.test.ts`, `sahne.test.ts`, `share.test.ts`, `fps-builder.test.ts`, `fps-workspace.test.ts`, `live-bounds-and-fixtures.test.ts`, `cabinet-parametric.test.ts`, `cabinet-preview-and-interaction.test.ts`, `laser-tools.test.ts`, `metraj-engine.test.ts`, `sofa-geometry.test.ts`
 - **Bilinçli olarak kaldırılan ürün özellikleri / dosyalar:** *(Yok — 16 SHA-256 korumalı dosya, tüm 3B sahne, 1.168 eşya, hesap, Canlı Tur ve `/sanal-tur/katil#davet=...` korundu.)*
-- **3B varlık kaynakları ve taşınabilirlik:** Mevcut 53 sahne varlığı `c308961b` commit'indeki `public/selvi/` ile byte-byte aynıdır; yeni eklenen 4 font dosyası (`public/fonts/sahne/*.woff2`) doğrudan depo içindedir (`K-011`).
+- **3B varlık kaynakları ve taşınabilirlik:** Mevcut 53 arşiv (`c308961b`) + 26 kirişli güncel (`a99c10d8`) sahne varlığı ana portalın `public/selvi/` ve `public/selvi-8ee10db5/` klasörleriyle byte-byte aynıdır; yeni eklenen 4 font dosyası (`public/fonts/sahne/*.woff2`) doğrudan depo içindedir (`K-011`).
+- **Yeni 3B sanal turları portala ekleme ilkesi (`T-007` / `ADR-012` / `TourPack v1`):** İleride yeni 3B turlar eklendiğinde `npm run tourpack:new -- <slug>` ile `public/tours/<slug>/` klasörü oluşturulur, `scene.glb` + kapak görseli eklenir ve `npm run tourpack:manifest -- <slug> && npm run tourpack:validate` çalıştırılır; hiçbir TypeScript kodu düzenlemeden `/sanal-tur` kataloğunda, `/api/sanal-tur/paketler` uçlarında, `tour_layouts` veritabanında ve `/t/[token]` paylaşımlarında otomatik çalışır (ayrıntılar: `docs/TOURPACK.md`).
 
 ## 6. Ana Projeye Geri Entegrasyon Haritası
 
 ### Geri Taşınacak Dosyalar (Değişiklik Olduğunda)
 - `src/app/sanal-tur/**` (not: ana portalın kendi `/` ana sayfasına dokunulmaz; Sahne kataloğu `/sanal-tur` altında çalışır)
+- `src/app/t/[token]/**` (girişsiz kısa 3B tur paylaşım sayfası ve OG görsel ucu)
 - `src/app/api/sanal-tur/**`
 - `src/lib/sanal-tur/**` ve `src/lib/canli-tur/**`
-- `public/fonts/sahne/**`
-- `db/migrations/014_selvi_layout_versions.sql` (ve yeni geçişler)
+- `public/fonts/sahne/**` (ve varsa eklenen `public/tours/<slug>/**` paketleri)
+- `scripts/tourpack.mjs` ve `docs/TOURPACK.md` (`package.json` içine `tourpack:validate`, `tourpack:new`, `tourpack:manifest` betikleri)
+- `db/migrations/014_selvi_layout_versions.sql`, `015_sanal_tur_paylasim.sql` ve `016_tour_pack_layouts.sql`
 - `tests/sanal-tur/**` (ve değiştiyse `scripts/check-selvi-*`, `tests/canli-tur/`)
+
+### Ana Portalda (`muhendislik-site`) `/t/[token]` İçin Eklenecek 3 Küçük Kanca
+`muhendislik-site` site genelinde `src/proxy.ts` + `src/lib/site-auth/policy.ts` giriş kapısı (`/giris`) kullandığı için `/t/[token]` bağlantılarının giriş istemeden açılması adına ana portalda şu 3 nokta eklenir:
+1. **`src/lib/site-auth/policy.ts`:** `/p/[token]` ve `/b/[token]` kurallarının hemen altına `SINGLE_SEGMENT_TOUR_SHARE = /^\/t\/[A-Za-z0-9_-]{12,32}$/` (izin ver + `issueTourInviteGate: true` veya `TOUR_SHARE_GATE_COOKIE` ver) ve `TOUR_SHARE_OG_IMAGE = /^\/t\/[A-Za-z0-9_-]{12,32}\/gorsel$/` (`GET`/`HEAD` çerezsiz OG tarayıcılarına izin ver) eklenir; `hasTourInviteGate` aktifken `/selvi/` statik sahne dosyalarına salt okunur `GET` izni verilir.
+2. **`src/proxy.ts`:** `pathname.startsWith("/t/")` yollarına `X-Robots-Tag: noindex, nofollow, noarchive` başlığı eklenir (mevcut `/p/` ve `/b/` satırıyla aynı).
+3. **`src/components/site-shell.tsx`:** `pathname.startsWith("/t/")` için tam ekran kabuk (Navbar/Footer gizli) tanımlanır (mevcut `/sanal-tur` kuralıyla aynı).
 
 ### Ana Projeye Taşınmaması Gereken (AI Studio'ya Özel) Dosyalar
 - `src/lib/aistudio-compat/` ve `tests/aistudio-compat/scene-assets.test.ts`

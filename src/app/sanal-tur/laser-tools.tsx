@@ -51,9 +51,11 @@ import {
   nextLaserSubTool,
   type LaserSubTool,
 } from "@/lib/sanal-tur/fps-workspace";
+import {
+  tourExportFilename,
+  tourStorageKey,
+} from "@/lib/sanal-tur/tour-pack";
 import styles from "./laser-tools.module.css";
-
-const STORAGE_KEY = "selvi-laser-tools-v1";
 const MIN_SPAN_M = 0.015;
 const DEFAULT_PIN_COLOR = "#ef4444";
 
@@ -118,6 +120,7 @@ function friendlyItemTitle(item: SoloLaserItem): string {
 }
 
 type Props = {
+  projectSlug?: string;
   app: Tour;
   canvas: HTMLCanvasElement;
   room: Room;
@@ -134,6 +137,7 @@ type Props = {
 };
 
 export function LaserTools({
+  projectSlug = "mustafa-selvi",
   app,
   canvas,
   room,
@@ -148,6 +152,7 @@ export function LaserTools({
   externalLevelStep = null,
   onHudStateChange,
 }: Props) {
+  const storageKey = tourStorageKey(projectSlug, "laser");
   const engineRef = useRef<LaserEngine | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const noteInputRef = useRef<HTMLInputElement | null>(null);
@@ -156,7 +161,7 @@ export function LaserTools({
   const [store, setStore] = useState<SoloLaserStore>(() => {
     if (typeof window === "undefined") return createEmptyStore();
     try {
-      return parseSoloStore(window.localStorage.getItem(STORAGE_KEY));
+      return parseSoloStore(window.localStorage.getItem(storageKey));
     } catch {
       return createEmptyStore();
     }
@@ -268,11 +273,11 @@ export function LaserTools({
   // Persist to localStorage
   useEffect(() => {
     try {
-      window.localStorage.setItem(STORAGE_KEY, serializeSoloStore(store));
+      window.localStorage.setItem(storageKey, serializeSoloStore(store));
     } catch {
       // Ignore storage quota errors
     }
-  }, [store]);
+  }, [storageKey, store]);
 
   // Mount Three.js LaserEngine once
   useEffect(() => {
@@ -1341,7 +1346,11 @@ export function LaserTools({
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `mustafa-selvi-isaretler-${room.unit > 0 ? `d${room.unit}` : "ortak"}.json`;
+    a.download = tourExportFilename(
+      projectSlug,
+      `isaretler-${room.unit > 0 ? `d${room.unit}` : "ortak"}`,
+      "json",
+    );
     a.click();
     URL.revokeObjectURL(url);
     setFeedback("Kayıtlar JSON olarak indirildi.");

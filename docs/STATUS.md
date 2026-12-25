@@ -1,16 +1,30 @@
 # STATUS.md — Anlık Proje Durumu
 
 - **Son güncelleme:** 2026-12-25
-- **Mevcut aşama:** **Varsayılan House Flipper FPS/FPV Çalışma Alanı (Duvarda Canlı Kenar Mesafesi & Yerden Yükseklik Kılavuzları, İlk Tıkta Kesintisiz `?mod=orijinal → Düzenim` Geçişi, Sıcak Işıklı Üzerine Gelme Vurgusu + Doğrudan `Q/R` Yerinde Döndürme, `E/C/Del/0/B/Tab` Kısayolları + Tekleşik `1–5` Alt Çubuk + Ayrı Mobil Dokunmatik Çubuk)** + Otomatik Metraj Özeti + Özel Ölçülü Dolap & Cihaz Deneme + Sade 3B Lazer/İşaretleme + Ultra Gerçekçi 36 Koltuk + Sahne V2 + Alçıpansız/Kirişleri Açık Normal Tur (`a99c10d8`)
+- **Mevcut aşama:** **Evrensel Çoklu Tur Motoru (`TourPack v1` Standardı — Drop-In Paket Keşfi, GLB 3B Tur Sürücüsü, Çoklu Proje `tour_layouts` Veritabanı, Otomatik Kat Planı & CLI)** + Kısa `/t/[token]` Paylaşım & QR + Varsayılan House Flipper FPS/FPV Çalışma Alanı + Otomatik Metraj Özeti + Görsel Dolap & Cihaz + Sade 3B Lazer/İşaretleme + 36 Koltuk + Sahne V2
 - **Kaynak temel:** `smitelagwar/muhendislik-site` (`a99c10d854cc` normal tur / `c308961b` Canlı Tur arşivi `selvi-8ee10db5`)
 
 ## Aktif Görev
 
-- Yok — 1.168 eşyanın tamamı ve tüm düzenleme akışları (tavan armatürleri, mutfak/kiler/salon seçimi, duvarlar arası ve `Kat planı` ile odalar arası taşıma, WC `Musluk` zemin bırakma/geri seçme/döndürme) baştan sona yeniden denetlendi ve yakalanan tüm gizli hatalar giderildi. Tüm birim testleri (`67/67` + `7/7 + 35/35`, 69/69 SHA-256) ve masaüstü (`1440×900`) + mobil (`390×844`) canlı Chromium doğrulamaları 0 konsol hatasıyla geçti.
+- Yok — **Evrensel Çoklu Tur Motoru (`TourPack v1` Standardı)** baştan sona tamamlandı, 18 kalemlik derin denetimle sertleştirildi ve gerçek ikili `.glb` paketiyle canlı Chromium'da uçtan uca doğrulandı (`84/84` + `7/7` + `35/35`, 69/69 SHA-256, `tourpack:validate`, `tsc` 0, `eslint` 0, 0 konsol hatası).
 
 ## Son Tamamlanan Önemli İşler
 
-1. **1.168 Eşya & Tüm Düzenleme Akışları Derin Yeniden Denetim ve Hata Giderimi (`live-piece-bounds.ts`, `fps-builder.ts`, `fps-workspace.ts`, `editor-bar.tsx`):**
+1. **Evrensel Çoklu Tur Motoru (`TourPack v1`) Derin Denetim ve Gerçek `.glb` Uçtan Uca Doğrulaması (`glb-scene-adapter.ts`, `glb-tour-viewer.tsx`, `surumler/**`, `canli-baslat/route.ts`, `t/[token]/gorsel/route.ts`, `proje-client.tsx`, `canli-hazirlik-dialog.tsx`, `sahne-catalog.tsx`, `docs/TOURPACK.md`, `tests/sanal-tur/tour-pack.test.ts`):**
+   - `glb-scene-adapter.ts` içine Y-Up ve Z-Up (`root.rotation.x = -PI/2`) koordinat dönüşümleri (`roomToWorldPosition`, `worldToRoomCoords`, `computeGlbLocalTransform`), `glb-N-` önek temizliği ve tüm paketler için geçerli `LayoutDiffSummary` üreten `computeGenericLayoutDiff` eklendi; `surumler` API uçlarındaki bozuk fark şeması ve `canli-baslat` SQL proje ID normalleştirmesi düzeltildi.
+   - `GlbTourViewer` içinde radyan `yaw` hatası, `?mod=orijinal`/paylaşımda taslak sızıntısı, üst çubuk `Düzenle / Orijinal (B)` geçişi, silme sonrası kaybolmayan kalıcı `Geri al` (`Ctrl+Z`), React 19 StrictMode çift yığın hatası, `tour.module.css` `.studio svg/button` sızıntısı (`createPortal`), dokunmatik/serbest sürükleme bakışı (`clientX/Y`), duvar arkası seçim korumalı ışın testi, normal-duyarlı 3B metraj (kalın döşeme/tavan çift sayım koruması), sıcak altın `Kat Planı` vurgu rengi, `BoxHelper` seçili çerçeve, bulut/sürüm senkronu ve tam WebGL bellek temizliği giderildi.
+   - `/t/[token]/gorsel` içinde `selvi` önbellek/yedek akışı yalnızca Selvi yollarına sınırlandırılarak yabancı paketlerde yanlış görsel/döngü riski kapatıldı; `CanliHazirlikDialog` yalnızca `liveTour` destekli projeleri listeleyecek biçimde filtrelendi.
+   - Geçici gerçek ikili glTF 2.0 `.glb` + PNG paketiyle (`tourpack:new` → `tourpack:manifest` → `tourpack:validate`) canlı Chromium'da katalog geçişi, 3B yükleme, koltuk seçme/döndürme/kaldırma/geri alma, tam boy Kat Planı, exact `36,0 m²` Metraj, `Orijinal ↔ Düzenle` geçişi ve `/t/<token>/gorsel` `200 image/png` doğrulandı; ardından geçici test klasörü tamamen temizlendi.
+2. **Evrensel Çoklu Tur Motoru (`TourPack v1` Standardı — `tour-pack.ts`, `tour-pack-server.ts`, `packs/mustafa-selvi.pack.ts`, `plan-auto.ts`, `layout-store.ts`, `016_tour_pack_layouts.sql`, `glb-scene-adapter.ts`, `glb-tour-viewer.tsx`, `api/sanal-tur/paketler/**`, `scripts/tourpack.mjs`, `docs/TOURPACK.md`):**
+   - Sıfır TypeScript kodu düzenlemeden `public/tours/<slug>/pack.json` bırakarak yeni 3B turların eklenebilmesi için Zod doğrulamalı `tour-pack-v1` şeması, yol geçişi (traversal) korumalı sunucu keşfi ve `GET /api/sanal-tur/paketler` + `[slug]` API uçları kuruldu.
+   - `mustafa-selvi` referans paketi (`selvi-kat-bin-v1`) geriye dönük tam uyumlulukla (eski `selvi_layouts` tablosu ve `selvi.*` tarayıcı anahtarları korunarak) standart pakete bağlandı; yeni tüm projeler `016_tour_pack_layouts.sql` (`tour_layouts`) ve proje-izole `tour.<slug>.*` anahtarlarıyla çalışır.
+   - Blender ve yapay zekâ üretimi `.glb`/`.gltf` sahneleri için evrensel `GlbTourViewer` (`driver: "glb-scene-v1"`) yazıldı: WASD/bakış 3B yürüyüş, sabit kabuk vs taşınabilir eşya sınıflandırması, tıklayıp seçme/90° döndürme/gizleme/geri alma, otomatik 3B yüzey metrajı, gündüz/gece aydınlatma, evrensel `SahnePlanSvg` (`svg-paths` / `image` / `auto-rooms`), galeri ve QR/sosyal medya paylaşımı.
+   - `npm run tourpack:new`, `npm run tourpack:manifest` (SHA-256) ve `npm run tourpack:validate` CLI komutları ile `docs/TOURPACK.md` rehberi eklendi.
+3. **`muhendislik-site` Uyumlu Kısa Misafir Paylaşım (`/t/[token]`) ve QR Kod Altyapısı (`015_sanal_tur_paylasim.sql`, `share-store.ts`, `share.ts`, `qr-render.ts`, `t/[token]/**`, `api/sanal-tur/paylasim/**`, `share-modal.*`, `interior.tsx`, `proje-client.tsx`):**
+   - Ana portal (`https://muhendislik-site.vercel.app/sanal-tur`) `src/proxy.ts` + `src/lib/site-auth/policy.ts` ile giriş duvarı arkasında olduğundan, mevcut `/p/[token]` ve `/b/[token]` desenine uygun **`/t/[token]`** kısa misafir paylaşım yolu ve çerezsiz WhatsApp/LinkedIn/X/Telegram tarayıcıları için belirteç doğrulamalı **`/t/[token]/gorsel`** OG görsel ucu geliştirildi.
+   - `TourShareModal` her görünüm için otomatik kısa `/t/<token>` üretir (`muhendislik-site.vercel.app/t/...`, çok daha az modüllü kolay okunan QR), isteğe bağlı süre (`Süresiz / 7 / 30 / 90 gün`) ve sunum notu (3B tur başlığında ve `İNŞA BLOG · 3B SANAL TUR` 1200×1500 baskı kartında görünür) ekler; `Bağlantılar` sekmesinde canlı görüntülenme sayacı ve tek tıkla `İptal et` (iptal sonrası temiz bilgilendirme ekranı + `404` görsel) sunar.
+   - Ana portal entegrasyon kancaları (`policy.ts`, `proxy.ts`, `site-shell.tsx`) `MIGRATION.md` içine ve kalıcı kamusal portal referansları `docs/brain/INSTRUCTIONS.md` (`T-006`) içine parolasız olarak işlendi.
+2. **1.168 Eşya & Tüm Düzenleme Akışları Derin Yeniden Denetim ve Hata Giderimi (`live-piece-bounds.ts`, `fps-builder.ts`, `fps-workspace.ts`, `editor-bar.tsx`):**
    - **36 `Kanepe` koltuk seçim kutusu (`live-piece-bounds.ts`):** `sofas.ts` yüksek poligonlu koltuk değişimi sırasında `kat-*.bin` üçgenlerinin çökertilmesiyle oluşan 4 mm'lik sahte sınırlar (`rawSpan < 1e-4` koruması + `degenerateIds`) ve daire grubuna alt grup eklenince `children.length > 2` yüzünden grubun atlanması giderildi; 36 koltuğun tamamı gerçek boyutuyla seçiliyor.
    - **6 Mutfak L-tezgâhı & `Kiler` seçimi (`fps-builder.ts`):** İçi boş büyük `3,32 × 3,43 m` `Mutfak tezgâhı` kutusunun mutfaktaki diğer eşyaları (`Buzdolabı`, `Bulaşık makinesi`, `Mutfak masası`, `Mutfak sandalyesi`, `Avize`, `Spot` vb.) yutması `mounts.parts` gerçek tezgâh kolları ışın testiyle çözüldü; kamerayı saran boş kutular (`d <= 0,005`) elenerek `Kiler rafı` içindeki `Çamaşır` / `Kurutma makinesi` seçimi de temizlendi.
    - **Odalar arası `Kat planı` (`M`) taşıma ve HUD tutarlılığı (`fps-workspace.ts`, `editor-bar.tsx`):** Eşya taşırken `M` ile `Kat planı` açıldığında `editor.enable(false)` yüzünden eşyanın düşürülmesi kaldırıldı; oda değişiminde taşınan eşya yeni odada doğrudan önizleniyor. Dairesel `Spot` için yanlış `"Duvar eşyası"` uyarısı ile gereksiz `90°` / `Q/R` ipuçları, `Tablo` için sahte `T Zemine Al` ipucu ve zemin park (`T`) modunda çıkan yanıltıcı `"Düz bir duvar seç"` mesajı (`"Boş zemin seç · Biraz geri çekil"`) düzeltildi.
@@ -64,25 +78,25 @@
 - **Geçici bellek içi veritabanı (AI Studio):** `DATABASE_URL` tanımlı olmadığında PGlite bellek içi çalışır; sunucu yeniden başladığında test hesapları ve kayıtlar sıfırlanır.
 - **Konteynerde paralel `next build` / `compile_applet`:** Canlı `next dev` çalışırken aynı konteynerde `npm run build` veya `compile_applet` çalıştırmak dosya sistemini kilitleyebiliyor (`H-003`, `H-004`).
 - **Soğuk `/tmp` önbelleği:** Konteyner yeniden başlarsa çevrimdışı testlerden önce `npm run assets:warm` çalıştırılmalıdır (`H-005`).
-- **ESLint React Compiler kuralları:** Tüm depo (`src/` ve `tests/`) **0 hata, 0 uyarı** durumundadır.
+- **ESLint:** Tüm depo (`src/`, `tests/`, `scripts/tourpack.mjs`) **0 hata** durumundadır.
 
 ## Son Gerçek Test Sonuçları (2026-12-25)
 
 | Kontrol | Ortam | Sonuç |
 |---|---|---|
-| `npm run test:unit` (tur + kiriş/clip-in + editör + canlı tur + 69/69 SHA-256 + varlık) | AI Studio konteyneri | **7/7 + 35/35 geçti** |
-| `npx --yes tsx --test tests/sanal-tur/*.test.ts` (Canlı Geometri Sınırları & Koltuk/Mutfak/Kiler/Tavan/WC + Duvar Kenar/Yükseklik + FPS Workspace + Mobil Dokunmatik + Işıklı Vurgu + Metraj + Dolap + Lazer + Koltuk + Sahne) | AI Studio konteyneri | **67/67 geçti (0 hata)** |
+| `npm run test:unit` (tur + kiriş/clip-in + editör + canlı tur + 69/69 SHA-256 + `016_tour_pack_layouts.sql` PGlite) | AI Studio konteyneri | **7/7 + 35/35 geçti** |
+| `./node_modules/.bin/tsx --test tests/sanal-tur/*.test.ts` (TourPack v1 + Y/Z-Up GLB dönüşümleri + Generic Diff + Kısa `/t/[token]` & QR + Canlı Geometri Sınırları + FPS + Metraj + Dolap + Lazer + Koltuk + Sahne) | AI Studio konteyneri | **84/84 geçti (0 hata)** |
+| `npm run tourpack:validate` | AI Studio konteyneri | **Geçti (`mustafa-selvi`, 77 oda — temiz depo)** |
 | `./node_modules/.bin/tsc --noEmit` | AI Studio konteyneri | **0 hata** |
-| `./node_modules/.bin/eslint src/ tests/` (tüm depo) | AI Studio konteyneri | **0 hata** |
-| Chromium 3B doğrulaması (`1440×900` masaüstü + `390×844` mobil, `?mod=orijinal&oda=10`, 2 tur) | AI Studio konteyneri | **0 konsol hatası; D10 Salon'da `Kanepe` seçimi + `Q` döndürme + `M Kat planı` ile `Antre`'ye elden düşmeden odalar arası taşıma, 2,85 m tavan `Spot` seçimi/uyarısı/taşıması, `Mutfak`'ta 11 farklı eşyanın L-tezgâh engeli olmadan seçilmesi, `WC`'de `Musluk` komşu duvar + `R` koruması + `T` zemin parkı + odalar arası zemine bırakıp yerden altın vurguyla geri seçme & `Q` döndürme ve mobilde `Kanepe` inceleme → taşıma doğrulandı** |
+| `./node_modules/.bin/eslint src/ tests/ scripts/tourpack.mjs` | AI Studio konteyneri | **0 hata** |
+| Gerçek ikili `.glb` + PNG paketiyle canlı Chromium (`1440×900`) uçtan uca doğrulaması (`audit-glb-test` oluşturulup test sonrası silindi: katalog geçişi, WebGL yükleme, eşya tıklayıp seçme/90°/kaldırma/kalıcı Geri al, sıcak altın tam boy Kat Planı, exact `36,0 m²` Metraj, `Orijinal ↔ Düzenle`, `/t/<token>/gorsel` `200 image/png`) | AI Studio konteyneri | **0 konsol hatası, 0 uyarı** |
 
 ## Doğrulanmamış Noktalar
 
 - İki farklı gerçek cihaz/ağ arasında Canlı Tur WebRTC oturumunda 360° Kot Lazeri canlı yayını (`level` paketi) ve karşı tarafta lazerden sabitleme senkronizasyonu (birim testleriyle doğrulandı; canlı 2 cihaz testi açık).
 - Canlı `next dev` olmayan temiz ortamda `npm run build` + standalone çalıştırma ve ana portala (`muhendislik-site`) birleştirme testi.
-- Gerçek PostgreSQL / Neon üzerinde `014_selvi_layout_versions.sql` kalıcılığı ve Vercel dağıtım kabulü.
-- Gerçek fiziksel Android/iOS telefonlarda dokunmatik gezinme, 3B FPS ve farklı ağlar/TURN üzerinden canlı WebRTC ses görüşmesi.
+- Gerçek PostgreSQL / Neon üzerinde `014`/`015`/`016` geçişlerinin kalıcılığı ve Vercel dağıtım kabulü.
 
 ## Sıradaki En Mantıklı İşlem
 
-- Kullanıcı geri bildirimine göre Metraj Özeti üzerinde genişletme (ör. isteğe bağlı m² birim fiyat / toplam bütçe hesabı veya PDF çıktı) ya da sonraki saha aracına geçmek.
+- İlk gerçek yeni 3B turu (`scene.glb`) `npm run tourpack:new` ile paketlemek veya sıradaki platform modülünü (ör. Mühendislik Saha Kusur/Punch-List Raporu + PDF, Birim Fiyatlı Keşif/Maliyet Motoru veya 3B Rehberli Tur Hikâye Modu) geliştirmek.

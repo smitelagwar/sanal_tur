@@ -23,6 +23,7 @@ import {
   Radio,
   RotateCcw,
   Settings,
+  Share2,
   UserRound,
   X,
 } from "lucide-react";
@@ -57,6 +58,7 @@ import {
   type LiveMeetingSummary,
 } from "./gorusmelerim-drawer";
 import { CanliHazirlikDialog } from "./canli-hazirlik-dialog";
+import { TourShareModal } from "../share-modal";
 import styles from "../sahne.module.css";
 
 type ActiveOverlay =
@@ -67,6 +69,7 @@ type ActiveOverlay =
   | "gorusmelerim"
   | "canli"
   | "settings"
+  | "share"
   | "menu"
   | "zoom";
 
@@ -538,6 +541,17 @@ export function SahneCatalog({
           <button
             type="button"
             className={`${styles.ico} ${styles.desktopOnly}`}
+            aria-label="Paylaş ve QR kod"
+            title="Paylaş ve QR Kod"
+            data-testid="catalog-share-btn"
+            onClick={() => setOverlay("share")}
+          >
+            <Share2 size={20} strokeWidth={1.7} />
+          </button>
+
+          <button
+            type="button"
+            className={`${styles.ico} ${styles.desktopOnly}`}
             aria-label="Ayarlar"
             title="Ayarlar"
             onClick={() => setOverlay("settings")}
@@ -576,6 +590,16 @@ export function SahneCatalog({
           <button
             type="button"
             className={`${styles.ico} ${styles.mobileOnly}`}
+            aria-label="Paylaş ve QR kod"
+            title="Paylaş ve QR Kod"
+            data-testid="catalog-share-btn-mobile"
+            onClick={() => setOverlay("share")}
+          >
+            <Share2 size={20} strokeWidth={1.7} />
+          </button>
+          <button
+            type="button"
+            className={`${styles.ico} ${styles.mobileOnly}`}
             aria-label="Menü"
             onClick={() => setOverlay("menu")}
           >
@@ -595,7 +619,7 @@ export function SahneCatalog({
                 className={styles.infoPlanIcon}
               />
               <span className={styles.unitName}>
-                {roomDisplayLocation(selectedRoom)}
+                {roomDisplayLocation(selectedRoom, activeProject.unitLabels)}
               </span>
               <ChevronDown size={15} strokeWidth={1.7} />
             </button>
@@ -625,11 +649,15 @@ export function SahneCatalog({
             aria-label="Kat planını aç ve başlangıç odasını seç"
           >
             <span className={styles.planwrap}>
-              <SahnePlanSvg unit={selectedRoom.unit} room={selectedRoom} />
+              <SahnePlanSvg
+                project={activeProject}
+                unit={selectedRoom.unit}
+                room={selectedRoom}
+              />
             </span>
             <span className={styles.mapLine}>
               <span className={styles.mapStart}>
-                {unitDisplayName(selectedRoom.unit)}
+                {unitDisplayName(selectedRoom.unit, activeProject.unitLabels)}
               </span>
               Kat planı
               <ArrowUpRight size={17} strokeWidth={1.7} />
@@ -647,14 +675,16 @@ export function SahneCatalog({
               <ArrowUpRight size={22} strokeWidth={1.7} />
             </Link>
 
-            <button
-              type="button"
-              className={styles.live}
-              onClick={handleStartLiveClick}
-            >
-              <Radio size={23} strokeWidth={1.7} />
-              Canlı tur başlat
-            </button>
+            {activeProject.capabilities.liveTour && (
+              <button
+                type="button"
+                className={styles.live}
+                onClick={handleStartLiveClick}
+              >
+                <Radio size={23} strokeWidth={1.7} />
+                Canlı tur başlat
+              </button>
+            )}
 
             {ownerId && hasSavedLayout && (
               <Link
@@ -775,6 +805,7 @@ export function SahneCatalog({
 
               <div className={styles.modalPlan}>
                 <SahnePlanSvg
+                  project={activeProject}
                   unit={planUnit}
                   room={planPreviewRoom}
                   interactive
@@ -793,7 +824,7 @@ export function SahneCatalog({
               >
                 {activeProject.units.map((u) => (
                   <option key={u} value={u}>
-                    {unitDisplayName(u)}
+                    {unitDisplayName(u, activeProject.unitLabels)}
                   </option>
                 ))}
               </select>
@@ -874,14 +905,23 @@ export function SahneCatalog({
       )}
 
       {/* Canlı Tur Hazırlık Modal */}
-      {overlay === "canli" && ownerId && (
-        <CanliHazirlikDialog
-          projects={projects}
-          initialProject={activeProject}
-          initialUnit={selectedRoom.unit}
-          onClose={() => setOverlay(null)}
-        />
-      )}
+      {overlay === "canli" && ownerId && (() => {
+        const liveProjects = projects.filter((p) => p.capabilities.liveTour);
+        const liveInitialProject = activeProject.capabilities.liveTour
+          ? activeProject
+          : (liveProjects[0] ?? activeProject);
+        const liveInitialUnit = liveInitialProject.units.includes(selectedRoom.unit)
+          ? selectedRoom.unit
+          : liveInitialProject.defaultUnit;
+        return (
+          <CanliHazirlikDialog
+            projects={liveProjects}
+            initialProject={liveInitialProject}
+            initialUnit={liveInitialUnit}
+            onClose={() => setOverlay(null)}
+          />
+        );
+      })()}
 
       {/* Ayarlar Modal */}
       {overlay === "settings" && (
@@ -1136,10 +1176,24 @@ export function SahneCatalog({
                 <span className={styles.entryBody}>
                   <span className={styles.entryTitle}>Kat planı</span>
                   <span className={styles.entryMeta}>
-                    {roomDisplayLocation(selectedRoom)}
+                    {roomDisplayLocation(selectedRoom, activeProject.unitLabels)}
                   </span>
                 </span>
                 <ArrowUpRight size={19} strokeWidth={1.7} />
+              </button>
+
+              <button
+                type="button"
+                className={styles.entry}
+                onClick={() => setOverlay("share")}
+              >
+                <span className={styles.entryBody}>
+                  <span className={styles.entryTitle}>Paylaş ve QR Kod</span>
+                  <span className={styles.entryMeta}>
+                    Sosyal medya, bağlantı ve baskı kartı
+                  </span>
+                </span>
+                <Share2 size={18} strokeWidth={1.7} />
               </button>
 
               <button
@@ -1237,6 +1291,15 @@ export function SahneCatalog({
             </div>
           </div>
         </div>
+      )}
+      {overlay === "share" && (
+        <TourShareModal
+          project={activeProject}
+          currentRoom={selectedRoom}
+          initialScope="room"
+          initialLighting={settings.initialLighting}
+          onClose={() => setOverlay(null)}
+        />
       )}
     </div>
   );

@@ -23,6 +23,10 @@ import type {
   DiffOperation,
   LayoutDiffSummary,
 } from "@/lib/sanal-tur/layout-diff";
+import {
+  tourExportFilename,
+  tourStorageKey,
+} from "@/lib/sanal-tur/tour-pack";
 import styles from "../sahne.module.css";
 
 export type LayoutVersionItem = {
@@ -91,13 +95,18 @@ function previewForRoom(project: TourProject, roomId: number | null): string {
 function roomTextForId(project: TourProject, roomId: number | null): string {
   if (!roomId) return "";
   const room = project.rooms.find((r) => r.id === roomId);
-  return room ? roomDisplayLocation(room) : "";
+  return room ? roomDisplayLocation(room, project.unitLabels) : "";
 }
 
-function hasPendingLocalDraft(ownerId: string | undefined): boolean {
+function hasPendingLocalDraft(
+  projectSlug: string,
+  ownerId: string | undefined,
+): boolean {
   if (!ownerId) return false;
   try {
-    return Boolean(window.localStorage.getItem("selvi.v1." + ownerId));
+    return Boolean(
+      window.localStorage.getItem(tourStorageKey(projectSlug, "account", ownerId)),
+    );
   } catch {
     return false;
   }
@@ -233,15 +242,19 @@ export function DuzenlerimDrawer({
     setError(null);
     try {
       const url = versionId
-        ? `/api/sanal-tur/disa-aktar?versionId=${encodeURIComponent(versionId)}`
-        : "/api/sanal-tur/disa-aktar";
+        ? `/api/sanal-tur/disa-aktar?projectId=${encodeURIComponent(project.id)}&versionId=${encodeURIComponent(versionId)}`
+        : `/api/sanal-tur/disa-aktar?projectId=${encodeURIComponent(project.id)}`;
       const res = await fetch(url, { cache: "no-store" });
       if (!res.ok) throw new Error();
       const blob = await res.blob();
       const href = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = href;
-      a.download = `mustafa-selvi-${versionId ? "surum" : "duzenim"}-${new Date().toISOString().slice(0, 10)}.json`;
+      a.download = tourExportFilename(
+        project.slug,
+        `${versionId ? "surum" : "duzenim"}-${new Date().toISOString().slice(0, 10)}`,
+        "json",
+      );
       a.click();
       setTimeout(() => URL.revokeObjectURL(href), 1500);
     } catch {
@@ -286,7 +299,9 @@ export function DuzenlerimDrawer({
       const targetRoom = restoreTarget.lastRoomId ?? selectedRoomId;
       if (ownerId) {
         try {
-          window.localStorage.removeItem("selvi.v1." + ownerId);
+          window.localStorage.removeItem(
+            tourStorageKey(project.slug, "account", ownerId),
+          );
         } catch {
           // ignore
         }
@@ -337,7 +352,7 @@ export function DuzenlerimDrawer({
   const recoveryVersions = (data?.versions ?? []).filter(
     (v) => v.kind === "recovery",
   );
-  const localDraftPending = hasPendingLocalDraft(ownerId);
+  const localDraftPending = hasPendingLocalDraft(project.slug, ownerId);
 
   return (
     <div

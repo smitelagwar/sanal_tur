@@ -28,16 +28,31 @@ export function CanliHazirlikDialog({
 }) {
   const router = useRouter();
   const closeBtnRef = useRef<HTMLButtonElement>(null);
-  const [projectId, setProjectId] = useState(initialProject.id);
+  const liveProjects = useMemo(() => {
+    const eligible = projects.filter((p) => p.capabilities.liveTour);
+    return eligible.length > 0 ? eligible : [...projects];
+  }, [projects]);
+  const safeInitialProject = useMemo(
+    () =>
+      liveProjects.find((p) => p.id === initialProject.id) ??
+      liveProjects[0] ??
+      initialProject,
+    [liveProjects, initialProject],
+  );
+  const safeInitialUnit = safeInitialProject.units.includes(initialUnit)
+    ? initialUnit
+    : safeInitialProject.defaultUnit;
+
+  const [projectId, setProjectId] = useState(safeInitialProject.id);
   const project = useMemo(
-    () => projects.find((p) => p.id === projectId) ?? initialProject,
-    [projects, projectId, initialProject],
+    () => liveProjects.find((p) => p.id === projectId) ?? safeInitialProject,
+    [liveProjects, projectId, safeInitialProject],
   );
 
   const [title, setTitle] = useState(
-    `${initialProject.title} · ${unitDisplayName(initialUnit)}`,
+    `${safeInitialProject.title} · ${unitDisplayName(safeInitialUnit, safeInitialProject.unitLabels)}`,
   );
-  const [selectedUnits, setSelectedUnits] = useState<number[]>([initialUnit]);
+  const [selectedUnits, setSelectedUnits] = useState<number[]>([safeInitialUnit]);
   const [selectedLayers, setSelectedLayers] = useState<LayerId[]>([
     "electrical",
     "decor",
@@ -96,14 +111,16 @@ export function CanliHazirlikDialog({
   }, [layoutChoice, overview]);
 
   const scopeSummary = useMemo(() => {
-    const unitText = selectedUnits.map((u) => unitDisplayName(u)).join(", ");
+    const unitText = selectedUnits
+      .map((u) => unitDisplayName(u, project.unitLabels))
+      .join(", ");
     const layerText = LAYER_OPTIONS.filter((l) =>
       selectedLayers.includes(l.id),
     )
       .map((l) => l.label)
       .join(", ");
     return `${project.title} · ${unitText} · ${chosenLayoutLabel} · ${layerText}`;
-  }, [project.title, selectedUnits, chosenLayoutLabel, selectedLayers]);
+  }, [project.title, project.unitLabels, selectedUnits, chosenLayoutLabel, selectedLayers]);
 
   async function handleSubmit() {
     setError(null);
@@ -195,7 +212,7 @@ export function CanliHazirlikDialog({
             </button>
           </div>
 
-          {projects.length > 1 && (
+          {liveProjects.length > 1 && (
             <>
               <label htmlFor="canli-proje" className={styles.fieldLabel}>
                 Proje
@@ -205,16 +222,18 @@ export function CanliHazirlikDialog({
                 className={styles.fieldSelect}
                 value={project.id}
                 onChange={(e) => {
-                  const next = projects.find((p) => p.id === e.target.value);
+                  const next = liveProjects.find((p) => p.id === e.target.value);
                   if (next) {
                     setProjectId(next.id);
                     setSelectedUnits([next.defaultUnit]);
                     setLayoutChoice("original");
-                    setTitle(`${next.title} · ${unitDisplayName(next.defaultUnit)}`);
+                    setTitle(
+                      `${next.title} · ${unitDisplayName(next.defaultUnit, next.unitLabels)}`,
+                    );
                   }
                 }}
               >
-                {projects.map((p) => (
+                {liveProjects.map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.title}
                   </option>
@@ -268,7 +287,7 @@ export function CanliHazirlikDialog({
                 aria-pressed={selectedUnits.includes(u)}
                 onClick={() => toggleUnit(u)}
               >
-                {unitDisplayName(u)}
+                {unitDisplayName(u, project.unitLabels)}
               </button>
             ))}
           </div>

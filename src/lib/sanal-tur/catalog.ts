@@ -1,271 +1,27 @@
-import selviRooms from "../../../public/selvi/rooms.json";
+import {
+  MUSTAFA_SELVI_PACK,
+  SELVI_PACK_GALLERY,
+} from "./packs/mustafa-selvi.pack";
+import {
+  formatTourUnitName,
+  type TourPack,
+  type TourPackGalleryItem,
+  type TourPackRoom,
+} from "./tour-pack";
 
-export type CatalogRoom = {
-  id: number;
-  unit: number;
-  label: string;
-  area: number;
-  x: number;
-  y: number;
-  yaw: number;
-};
+export type CatalogRoom = TourPackRoom;
+export type GalleryItem = TourPackGalleryItem;
+export type TourProject = TourPack;
 
-export type GalleryItem = {
-  id: string;
-  src: string;
-  title: string;
-  /** Exact apartment unit if unambiguous; omitted for detail/generic shots. */
-  unit?: number;
-  /** Exact room label in rooms.json if unambiguous. */
-  roomLabel?: string;
-  /** Focal point on desktop/landscape viewports. */
-  focalDesktop?: string;
-  /** Focal point on portrait/mobile viewports. */
-  focalMobile?: string;
-};
+export const SELVI_GALLERY: GalleryItem[] = SELVI_PACK_GALLERY;
 
-export type TourProject = {
-  id: string;
-  slug: string;
-  title: string;
-  floorLabel: string;
-  tourFloorLabel?: string;
-  unitCountLabel: string;
-  sceneVersion: string;
-  defaultUnit: number;
-  defaultRoomLabel: string;
-  units: number[];
-  coverImage: string;
-  gallery: GalleryItem[];
-  rooms: CatalogRoom[];
-  capabilities: {
-    personalLayouts: boolean;
-    namedVersions: boolean;
-    liveTour: boolean;
-    comparison: boolean;
-  };
-};
+export const MUSTAFA_SELVI_PROJECT: TourProject = MUSTAFA_SELVI_PACK;
 
-export const SELVI_GALLERY: GalleryItem[] = [
-  {
-    id: "Salon",
-    src: "/selvi/Salon.webp",
-    title: "Salon",
-    unit: 10,
-    roomLabel: "Salon",
-    focalDesktop: "50% 56%",
-    focalMobile: "16% center",
-  },
-  {
-    id: "Mutfak",
-    src: "/selvi/Mutfak.webp",
-    title: "Mutfak",
-    unit: 10,
-    roomLabel: "Mutfak",
-    focalDesktop: "50% 56%",
-    focalMobile: "52% center",
-  },
-  {
-    id: "Oturma",
-    src: "/selvi/Oturma.webp",
-    title: "Oturma odası",
-    unit: 10,
-    roomLabel: "Oturma odası",
-    focalDesktop: "50% 56%",
-    focalMobile: "48% center",
-  },
-  {
-    id: "Yatak",
-    src: "/selvi/Yatak.webp",
-    title: "Yatak odası",
-    unit: 10,
-    roomLabel: "Yatak odası",
-    focalDesktop: "50% 56%",
-    focalMobile: "50% center",
-  },
-  {
-    id: "Banyo",
-    src: "/selvi/Banyo.webp",
-    title: "Banyo",
-    unit: 10,
-    roomLabel: "Banyo",
-    focalDesktop: "50% 56%",
-    focalMobile: "52% center",
-  },
-  {
-    id: "Balkon",
-    src: "/selvi/Balkon.webp",
-    title: "Balkon",
-    unit: 10,
-    roomLabel: "Balkon",
-    focalDesktop: "50% 56%",
-    focalMobile: "50% center",
-  },
-  {
-    id: "Kiler",
-    src: "/selvi/Kiler.webp",
-    title: "Kiler ve çamaşır bölümü",
-    unit: 10,
-    roomLabel: "Kiler",
-  },
-  {
-    id: "Ankastre",
-    src: "/selvi/Ankastre.webp",
-    title: "Mutfak · Ankastre detayı",
-  },
-  {
-    id: "Genc",
-    src: "/selvi/Genc.webp",
-    title: "Daire 10 · Çocuk odası",
-    unit: 10,
-    roomLabel: "Çocuk odası",
-  },
-  {
-    id: "Antre",
-    src: "/selvi/Antre.webp",
-    title: "Antre",
-    unit: 10,
-    roomLabel: "Antre",
-  },
-  {
-    id: "WC",
-    src: "/selvi/WC.webp",
-    title: "Daire 10 · WC",
-    unit: 10,
-    roomLabel: "WC",
-  },
-  {
-    id: "Lavabo",
-    src: "/selvi/Lavabo.webp",
-    title: "Daire 10 · Lavabo",
-    unit: 10,
-    roomLabel: "Lavabo",
-  },
-  {
-    id: "D14",
-    src: "/selvi/D14.webp",
-    title: "Daire 14 · Çocuk odası",
-    unit: 14,
-    roomLabel: "Çocuk odası",
-  },
-  {
-    id: "SalonB",
-    src: "/selvi/SalonB.webp",
-    title: "Daire 15 · Salon",
-    unit: 15,
-    roomLabel: "Salon",
-  },
-  {
-    id: "MutfakB",
-    src: "/selvi/MutfakB.webp",
-    title: "Daire 15 · Mutfak",
-    unit: 15,
-    roomLabel: "Mutfak",
-  },
-  {
-    id: "YatakB",
-    src: "/selvi/YatakB.webp",
-    title: "Daire 15 · Yatak odası",
-    unit: 15,
-    roomLabel: "Yatak odası",
-  },
-  {
-    id: "GencB",
-    src: "/selvi/GencB.webp",
-    title: "Daire 15 · Çocuk odası",
-    unit: 15,
-    roomLabel: "Çocuk odası",
-  },
-  {
-    id: "Raf",
-    src: "/selvi/Raf.webp",
-    title: "Daire 15 · Kiler",
-    unit: 15,
-    roomLabel: "Kiler",
-  },
-  {
-    id: "Makineler",
-    src: "/selvi/Makineler.webp",
-    title: "Daire 15 · Gece holü",
-    unit: 15,
-    roomLabel: "Gece holü",
-  },
-  {
-    id: "WC2",
-    src: "/selvi/WC2.webp",
-    title: "Daire 15 · WC",
-    unit: 15,
-    roomLabel: "WC",
-  },
-  {
-    id: "Asansor",
-    src: "/selvi/Asansor.webp",
-    title: "Kat holü · Asansör",
-    unit: 0,
-    roomLabel: "Kat holü",
-  },
-  {
-    id: "Kapi",
-    src: "/selvi/Kapi.webp",
-    title: "Daire 12 · Çelik kapı",
-  },
-  {
-    id: "Yangin",
-    src: "/selvi/Yangin.webp",
-    title: "Ortak hol · Yangın dolabı",
-    unit: 0,
-    roomLabel: "Kat holü",
-  },
-  {
-    id: "Tavan",
-    src: "/selvi/Tavan.webp",
-    title: "Banyo · Clip-in tavan",
-  },
-  {
-    id: "Avize",
-    src: "/selvi/Avize.webp",
-    title: "Salon · Aydınlatma",
-  },
-  {
-    id: "Aksam",
-    src: "/selvi/Aksam.webp",
-    title: "Yatak odası · Akşam",
-  },
-  {
-    id: "SalonAksam",
-    src: "/selvi/SalonAksam.webp",
-    title: "Salon · Akşam",
-  },
-  {
-    id: "MutfakAksam",
-    src: "/selvi/MutfakAksam.webp",
-    title: "Daire 15 · Mutfak · Akşam",
-  },
-];
-
-export const MUSTAFA_SELVI_PROJECT: TourProject = {
-  id: "mustafa-selvi",
-  slug: "mustafa-selvi",
-  title: "Mustafa Selvi",
-  floorLabel: "2. Kat",
-  tourFloorLabel: "02. KAT",
-  unitCountLabel: "6 Daire",
-  sceneVersion: "selvi-8ee10db5",
-  defaultUnit: 10,
-  defaultRoomLabel: "Salon",
-  units: [10, 11, 12, 13, 14, 15, 0],
-  coverImage: "/selvi/Salon.webp",
-  gallery: SELVI_GALLERY,
-  rooms: selviRooms as CatalogRoom[],
-  capabilities: {
-    personalLayouts: true,
-    namedVersions: true,
-    liveTour: true,
-    comparison: true,
-  },
-};
-
-/** Single source of truth for real projects. Never add fake or placeholder buildings. */
+/**
+ * Built-in verified projects. Never add fake or placeholder buildings.
+ * Drop-in TourPack v1 folders under public/tours/<slug>/pack.json are
+ * auto-discovered on the server via getServerTourProjects().
+ */
 export const PROJECTS: readonly TourProject[] = [MUSTAFA_SELVI_PROJECT];
 
 export function findProjectBySlug(
@@ -308,11 +64,26 @@ export function filterProjects(
   });
 }
 
-export function unitDisplayName(unit: number): string {
-  return unit ? `Daire ${unit}` : "Kat holü";
+export function unitDisplayName(
+  unit: number,
+  unitLabels?: Record<string, string>,
+): string {
+  return formatTourUnitName(unit, unitLabels, "full");
 }
 
-export function roomDisplayLocation(room: Pick<CatalogRoom, "unit" | "label">): string {
+export function unitShortName(
+  unit: number,
+  unitLabels?: Record<string, string>,
+): string {
+  return formatTourUnitName(unit, unitLabels, "short");
+}
+
+export function roomDisplayLocation(
+  room: Pick<CatalogRoom, "unit" | "label">,
+  unitLabels?: Record<string, string>,
+): string {
+  const custom = unitLabels?.[String(room.unit)];
+  if (custom) return `${custom} · ${room.label}`;
   return room.unit ? `${unitDisplayName(room.unit)} · ${room.label}` : room.label;
 }
 
@@ -341,7 +112,7 @@ export function resolveGalleryTarget(
 }
 
 /**
- * Finds the best real gallery item for a chosen room. Returns null if that
+ * Finds the best real gallery item for a chosen room. Returns -1 if that
  * specific unit/room has no dedicated photo (never presents another unit's room as this room).
  */
 export function findExactGalleryIndexForRoom(
@@ -375,7 +146,6 @@ export function parseSupportedInvite(
       parsed.origin !== currentOrigin &&
       !/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(parsed.origin)
     ) {
-      // Allow same path only when origin matches current origin
       return null;
     }
     if (!parsed.pathname.endsWith("/sanal-tur/katil")) return null;

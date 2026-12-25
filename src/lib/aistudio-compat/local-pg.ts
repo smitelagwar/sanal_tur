@@ -59,6 +59,8 @@ async function bootPGlite(): Promise<PGlite> {
   await db.exec(readSql("db/migrations/012_selvi_layout.sql"));
   await db.exec(readSql("db/migrations/013_canli_tur.sql"));
   await db.exec(readSql("db/migrations/014_selvi_layout_versions.sql"));
+  await db.exec(readSql("db/migrations/015_sanal_tur_paylasim.sql"));
+  await db.exec(readSql("db/migrations/016_tour_pack_layouts.sql"));
   return db;
 }
 

@@ -41,3 +41,32 @@ Yalnızca proje yönü, mimari sınırlar ve kalıcı kararlar açısından öne
   3. AI Studio'nun ortam sınırları (gerçek ağ WebRTC, fiziksel cihaz, üretim DB vb.) yüzünden geliştirmeyi durdurma veya gerçek sistem özelliklerini kaldırma/basitleştirme; mümkün olan en doğru uygulamayı geliştirip gerçek ortam kontrollerini `VERIFICATION.md` / `MIGRATION.md` içine not et.
   4. Bilinen AI Studio ortam kısıtlarını her mesajda tekrarlama; yalnızca yön değiştiren, veri kaybı riski taşıyan, önemli bir özelliği engelleyen veya kullanıcı kararı gerektiren durumları bildir.
 - **İlgili:** [MIGRATION.md](../../MIGRATION.md), [VERIFICATION.md](./VERIFICATION.md), [RESTRICTIONS.md](./RESTRICTIONS.md) (`K-010`, `K-011`)
+
+### T-006 — Ana Mühendislik Portalı Kalıcı Referansları ve Misafir Paylaşım Mimarisi
+- **Tarih:** 2026-12-25
+- **Durum:** `AKTİF` (Kalıcı referans)
+- **Portal Bilgileri (Kamusal — Parola/Sır Tutulmaz):**
+  - **Marka adı:** `İnşa Blog`
+  - **Canlı site adresi:** `https://muhendislik-site.vercel.app`
+  - **Sanal Tur adresi:** `https://muhendislik-site.vercel.app/sanal-tur`
+  - **GitHub deposu:** `https://github.com/smitelagwar/muhendislik-site` (`main` dalı)
+  - **Erişim modeli:** Site geneli `src/proxy.ts` + `src/lib/site-auth/policy.ts` ile oturum kapısı (`/giris`) arkasındadır. Misafir/herkese açık paylaşımlar tek harfli belirteç yollarıyla çalışır (`/p/[token]` dokümantasyon, `/b/[token]` belge PDF, **`/t/[token]` 3B sanal tur** + `/t/[token]/gorsel` OG önizleme görseli).
+  - **Güvenlik kuralı:** Yönetici giriş bilgileri repo veya hafıza dosyalarına kesinlikle yazılmaz (`AGENTS.md` §2).
+- **İlgili:** [MIGRATION.md](../../MIGRATION.md), `src/lib/sanal-tur/share.ts`, `src/lib/sanal-tur/share-store.ts`
+
+### T-007 — Çoklu Sanal Tur Platform Motoru Vizyonu ve Tek Komutla Portal Entegrasyonu
+- **Tarih:** 2026-12-25
+- **Durum:** `AKTİF` (Ana stratejik yön)
+- **Talimat:**
+  1. Kullanıcı bir yandan yapay zekâ yardımıyla **birden fazla yeni 3B sanal tur** üretiyor; bu depoda geliştirilen eşya taşıma, dolap/cihaz, ölçüm/lazer, metraj, paylaşım, QR, Canlı Tur ve katalog sistemlerinin tamamı **yalnızca Mustafa Selvi için değil, portalda yer alacak tüm sanal turlarda geçerli ortak sistem** olarak tasarlanacaktır (`mustafa-selvi` referans/pilot sahnedir).
+  2. Mevcut canlı mühendislik sitesi (`muhendislik-site`) bize gerçek altyapıyı (Next.js, Neon, `/giris` giriş politikası, `/p/[token]`–`/b/[token]` paylaşım deseni, `site-shell` vb.) görüp ona tam uyumlu, ileri seviye işçilik üretmemiz için gösterildi; asıl geliştirme burada sürdürülecektir.
+  3. Tüm yeni mimari, dosya yapısı, veritabanı tabloları (`project_slug` kapsamlı) ve belgeler (`README.md`, `MIGRATION.md`), ileride bu GitHub deposu başka bir yapay zekâ ajanına verilip *"bu GitHub reposunu sanal tur'a entegre et"* dendiğinde, o ajanın konuyu hemen anlayıp ana siteye kayıpsız ve zahmetsiz entegre edebileceği netlikte tutulacaktır.
+- **İlgili:** [README.md](../../README.md), [MIGRATION.md](../../MIGRATION.md), [DECISIONS.md](./DECISIONS.md) (`ADR-012`), [ROADMAP.md](./ROADMAP.md)
+### T-007 — Çoklu Sanal Tur Platform Motoru Vizyonu ve Tek Komutla Portal Entegrasyonu
+- **Tarih:** 2026-12-25
+- **Durum:** `AKTİF` (Ana stratejik yön)
+- **Talimat:**
+  1. Kullanıcı bir yandan yapay zekâ yardımıyla **birden fazla yeni 3B sanal tur** üretiyor; bu depoda geliştirilen eşya taşıma, dolap/cihaz, ölçüm/lazer, metraj, paylaşım, QR, Canlı Tur ve katalog sistemlerinin tamamı **yalnızca Mustafa Selvi için değil, portalda yer alacak tüm sanal turlarda geçerli ortak sistem** olarak tasarlanacaktır (`mustafa-selvi` referans/pilot sahnedir).
+  2. Mevcut canlı mühendislik sitesi (`muhendislik-site`) bize gerçek altyapıyı (Next.js, Neon, `/giris` giriş politikası, `/p/[token]`–`/b/[token]` paylaşım deseni, `site-shell` vb.) görüp ona tam uyumlu, ileri seviye işçilik üretmemiz için gösterildi; asıl geliştirme burada sürdürülecektir.
+  3. Tüm yeni mimari, dosya yapısı, veritabanı tabloları (`project_slug` kapsamlı) ve belgeler (`README.md`, `MIGRATION.md`), ileride bu GitHub deposu başka bir yapay zekâ ajanına verilip *"bu GitHub reposunu sanal tur'a entegre et"* dendiğinde, o ajanın konuyu hemen anlayıp ana siteye kayıpsız ve zahmetsiz entegre edebileceği netlikte tutulacaktır.
+- **İlgili:** [README.md](../../README.md), [MIGRATION.md](../../MIGRATION.md), [DECISIONS.md](./DECISIONS.md) (`ADR-012`), [ROADMAP.md](./ROADMAP.md)

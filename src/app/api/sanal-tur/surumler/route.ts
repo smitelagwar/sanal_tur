@@ -12,9 +12,19 @@ import {
   encryptProfile,
 } from "@/lib/belge-hesap/server/crypto";
 import { isLocalPgFallbackActive } from "@/lib/aistudio-compat/local-pg";
-import { validLayout, type Layout } from "../../../sanal-tur/layout-data";
+import type { Layout } from "../../../sanal-tur/layout-data";
 import { computeLayoutDiff } from "@/lib/sanal-tur/layout-diff";
-import { sceneVersion as CURRENT_SCENE_VERSION } from "@/lib/canli-tur/document";
+import { computeGenericLayoutDiff } from "@/lib/sanal-tur/glb-scene-adapter";
+import { getServerTourProjectBySlug } from "@/lib/sanal-tur/tour-pack-server";
+import {
+  isLegacySelviProject,
+  readUserProjectLayout,
+  touchUserProjectRoom,
+  validateLayoutForProject,
+  validateRoomIdForProject,
+  writeUserProjectLayout,
+  type GenericTourLayout,
+} from "@/lib/sanal-tur/layout-store";
 
 export const dynamic = "force-dynamic";
 
@@ -26,15 +36,6 @@ const reply = (body: unknown, status = 200) =>
     status,
     headers: { "Cache-Control": "private, no-store" },
   });
-
-function validRoomId(value: unknown): number | null {
-  return typeof value === "number" &&
-    Number.isInteger(value) &&
-    value >= 1 &&
-    value <= 77
-    ? value
-    : null;
-}
 
 function toIso(value: unknown): string | null {
   if (!value) return null;
@@ -53,53 +54,40 @@ export async function GET(request: NextRequest) {
     const projectId =
       request.nextUrl.searchParams.get("projectId")?.trim() ||
       DEFAULT_PROJECT_ID;
-    const includeDiff =
-      request.nextUrl.searchParams.get("diff") === "1";
+    const includeDiff = request.nextUrl.searchParams.get("diff") === "1";
 
-    let current: {
-      hasLayout: boolean;
-      version: number;
-      updatedAt: string | null;
-      lastRoomId: number | null;
-      changeCount: number;
-      diff?: ReturnType<typeof computeLayoutDiff>;
-    } = {
-      hasLayout: false,
-      version: 0,
-      updatedAt: null,
-      lastRoomId: null,
-      changeCount: 0,
-    };
-
-    if (projectId === DEFAULT_PROJECT_ID) {
-      const [row] =
-        await sql`SELECT version, payload, updated_at, last_room_id FROM selvi_layouts WHERE user_id=${userId}`;
-      if (row) {
-        const layout: Layout = JSON.parse(
-          decryptProfile(config, "selvi:" + userId, String(row.payload)),
-        );
-        current = {
-          hasLayout: true,
-          version: Number(row.version),
-          updatedAt: toIso(row.updated_at),
-          lastRoomId: row.last_room_id ? Number(row.last_room_id) : null,
-          changeCount: Object.keys(layout).length,
-          ...(includeDiff ? { diff: computeLayoutDiff(layout) } : {}),
-        };
-      }
+    const project = await getServerTourProjectBySlug(projectId);
+    if (!project) {
+      return reply({ error: "Proje bulunamadı." }, 404);
     }
+
+    const stored = await readUserProjectLayout(sql, config, userId, project);
+    const current = {
+      hasLayout: stored.hasLayout,
+      version: stored.version,
+      updatedAt: stored.updatedAt,
+      lastRoomId: stored.lastRoomId,
+      changeCount: Object.keys(stored.layout).length,
+      ...(includeDiff
+        ? {
+            diff: isLegacySelviProject(project)
+              ? computeLayoutDiff(stored.layout as Layout)
+              : computeGenericLayoutDiff(stored.layout, project.title),
+          }
+        : {}),
+    };
 
     const rows = await sql`
       SELECT id, project_id, scene_version, name, kind, last_room_id, change_count, created_at
       FROM selvi_layout_versions
-      WHERE user_id = ${userId} AND project_id = ${projectId}
+      WHERE user_id = ${userId} AND project_id = ${project.id}
       ORDER BY created_at DESC
       LIMIT ${MAX_VERSIONS_PER_PROJECT}
     `;
 
     return reply({
       owner: userId,
-      projectId,
+      projectId: project.id,
       ephemeralStorage: isLocalPgFallbackActive(),
       current,
       versions: rows.map((r) => ({
@@ -130,7 +118,8 @@ export async function POST(request: NextRequest) {
         ? body.projectId.trim()
         : DEFAULT_PROJECT_ID;
 
-    if (projectId !== DEFAULT_PROJECT_ID) {
+    const project = await getServerTourProjectBySlug(projectId);
+    if (!project) {
       return reply({ error: "Desteklenmeyen proje." }, 422);
     }
 
@@ -139,25 +128,20 @@ export async function POST(request: NextRequest) {
       if (rawName.length < 1 || rawName.length > 80) {
         return reply({ error: "Sürüm adı 1–80 karakter olmalıdır." }, 422);
       }
-      const lastRoomId = validRoomId(body.lastRoomId);
-      let layout: Layout;
+      const lastRoomId = validateRoomIdForProject(project, body.lastRoomId);
+      let layout: GenericTourLayout;
       if (body.layout !== undefined) {
-        if (!validLayout(body.layout)) {
+        if (!validateLayoutForProject(project, body.layout)) {
           return reply({ error: "Geçersiz yerleşim verisi." }, 422);
         }
         layout = body.layout;
       } else {
-        const [cur] =
-          await sql`SELECT payload FROM selvi_layouts WHERE user_id=${userId}`;
-        layout = cur
-          ? JSON.parse(
-              decryptProfile(config, "selvi:" + userId, String(cur.payload)),
-            )
-          : {};
+        const stored = await readUserProjectLayout(sql, config, userId, project);
+        layout = stored.layout;
       }
 
       const [countRow] =
-        await sql`SELECT count(*)::int AS cnt FROM selvi_layout_versions WHERE user_id=${userId} AND project_id=${projectId}`;
+        await sql`SELECT count(*)::int AS cnt FROM selvi_layout_versions WHERE user_id=${userId} AND project_id=${project.id}`;
       if (Number(countRow?.cnt ?? 0) >= MAX_VERSIONS_PER_PROJECT) {
         return reply(
           { error: "En fazla 50 kayıtlı sürüm saklanabilir." },
@@ -177,7 +161,7 @@ export async function POST(request: NextRequest) {
         INSERT INTO selvi_layout_versions
           (id, user_id, project_id, scene_version, name, kind, last_room_id, change_count, payload)
         VALUES
-          (${versionId}, ${userId}, ${projectId}, ${CURRENT_SCENE_VERSION}, ${rawName}, 'named', ${lastRoomId}, ${changeCount}, ${encrypted})
+          (${versionId}, ${userId}, ${project.id}, ${project.sceneVersion}, ${rawName}, 'named', ${lastRoomId}, ${changeCount}, ${encrypted})
         RETURNING id, project_id, scene_version, name, kind, last_room_id, change_count, created_at
       `;
 
@@ -214,8 +198,11 @@ export async function POST(request: NextRequest) {
       const sourceId =
         typeof body.versionId === "string" ? body.versionId.trim() : "";
 
-      let targetLayout: Layout = {};
-      let targetRoomId: number | null = validRoomId(body.lastRoomId);
+      let targetLayout: GenericTourLayout = {};
+      let targetRoomId: number | null = validateRoomIdForProject(
+        project,
+        body.lastRoomId,
+      );
 
       if (source === "version") {
         if (!/^[a-f0-9-]{36}$/i.test(sourceId)) {
@@ -224,30 +211,32 @@ export async function POST(request: NextRequest) {
         const [srcRow] = await sql`
           SELECT id, payload, last_room_id
           FROM selvi_layout_versions
-          WHERE id = ${sourceId} AND user_id = ${userId} AND project_id = ${projectId}
+          WHERE id = ${sourceId} AND user_id = ${userId} AND project_id = ${project.id}
         `;
         if (!srcRow) {
           return reply({ error: "Kayıtlı sürüm bulunamadı." }, 404);
         }
-        targetLayout = JSON.parse(
+        const decoded = JSON.parse(
           decryptProfile(
             config,
             `selvi-ver:${userId}:${srcRow.id}`,
             String(srcRow.payload),
           ),
         );
-        if (!validLayout(targetLayout)) {
+        if (!validateLayoutForProject(project, decoded)) {
           return reply({ error: "Kayıtlı sürüm doğrulanamadı." }, 422);
         }
+        targetLayout = decoded;
         if (!targetRoomId && srcRow.last_room_id) {
-          targetRoomId = Number(srcRow.last_room_id);
+          targetRoomId = validateRoomIdForProject(
+            project,
+            Number(srcRow.last_room_id),
+          );
         }
       }
 
-      const [existing] =
-        await sql`SELECT version, payload, last_room_id FROM selvi_layouts WHERE user_id=${userId}`;
-      const actualVersion = existing ? Number(existing.version) : 0;
-      if (actualVersion !== expectedVersion) {
+      const existing = await readUserProjectLayout(sql, config, userId, project);
+      if (existing.version !== expectedVersion) {
         return reply(
           { error: "Güncel düzen başka bir yerde değişmiş. Önce yenileyin." },
           409,
@@ -255,11 +244,8 @@ export async function POST(request: NextRequest) {
       }
 
       let recoveryId: string | null = null;
-      if (existing) {
-        const prevLayout: Layout = JSON.parse(
-          decryptProfile(config, "selvi:" + userId, String(existing.payload)),
-        );
-        const prevCount = Object.keys(prevLayout).length;
+      if (existing.hasLayout) {
+        const prevCount = Object.keys(existing.layout).length;
         if (prevCount > 0) {
           recoveryId = randomUUID();
           const recoveryName = `Kurtarma kopyası · ${new Date().toLocaleDateString("tr-TR", {
@@ -271,56 +257,42 @@ export async function POST(request: NextRequest) {
           const recPayload = encryptProfile(
             config,
             `selvi-ver:${userId}:${recoveryId}`,
-            JSON.stringify(prevLayout),
+            JSON.stringify(existing.layout),
           );
           await sql`
             INSERT INTO selvi_layout_versions
               (id, user_id, project_id, scene_version, name, kind, last_room_id, change_count, payload)
             VALUES
-              (${recoveryId}, ${userId}, ${projectId}, ${CURRENT_SCENE_VERSION}, ${recoveryName}, 'recovery', ${existing.last_room_id ?? null}, ${prevCount}, ${recPayload})
+              (${recoveryId}, ${userId}, ${project.id}, ${project.sceneVersion}, ${recoveryName}, 'recovery', ${existing.lastRoomId}, ${prevCount}, ${recPayload})
           `;
         }
       }
 
-      const nextPayload = encryptProfile(
+      const updated = await writeUserProjectLayout(
+        sql,
         config,
-        "selvi:" + userId,
-        JSON.stringify(targetLayout),
+        userId,
+        project,
+        existing.version,
+        targetLayout,
+        targetRoomId,
       );
-      const [updated] =
-        actualVersion === 0
-          ? await sql`
-              INSERT INTO selvi_layouts(user_id, version, payload, last_room_id)
-              VALUES(${userId}, 1, ${nextPayload}, ${targetRoomId})
-              ON CONFLICT DO NOTHING
-              RETURNING version, updated_at
-            `
-          : await sql`
-              UPDATE selvi_layouts
-              SET payload = ${nextPayload}, version = version + 1, updated_at = now(), last_room_id = ${targetRoomId}
-              WHERE user_id = ${userId} AND version = ${actualVersion}
-              RETURNING version, updated_at
-            `;
 
       if (!updated) {
         return reply({ error: "Sürüm çakışması oluştu." }, 409);
       }
 
       return reply({
-        version: Number(updated.version),
-        updatedAt: toIso(updated.updated_at),
+        version: updated.version,
+        updatedAt: updated.updatedAt,
         recoveryId,
       });
     }
 
     if (action === "touch-room") {
-      const roomId = validRoomId(body.lastRoomId);
+      const roomId = validateRoomIdForProject(project, body.lastRoomId);
       if (!roomId) return reply({ ok: false }, 422);
-      await sql`
-        UPDATE selvi_layouts
-        SET last_room_id = ${roomId}
-        WHERE user_id = ${userId}
-      `;
+      await touchUserProjectRoom(sql, userId, project, roomId);
       return reply({ ok: true });
     }
 
