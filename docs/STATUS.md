@@ -1,16 +1,20 @@
 # STATUS.md — Anlık Proje Durumu
 
-- **Son güncelleme:** 2026-12-24
+- **Son güncelleme:** 2026-12-25
 - **Mevcut aşama:** **Varsayılan House Flipper FPS/FPV Çalışma Alanı (Duvarda Canlı Kenar Mesafesi & Yerden Yükseklik Kılavuzları, İlk Tıkta Kesintisiz `?mod=orijinal → Düzenim` Geçişi, Sıcak Işıklı Üzerine Gelme Vurgusu + Doğrudan `Q/R` Yerinde Döndürme, `E/C/Del/0/B/Tab` Kısayolları + Tekleşik `1–5` Alt Çubuk + Ayrı Mobil Dokunmatik Çubuk)** + Otomatik Metraj Özeti + Özel Ölçülü Dolap & Cihaz Deneme + Sade 3B Lazer/İşaretleme + Ultra Gerçekçi 36 Koltuk + Sahne V2 + Alçıpansız/Kirişleri Açık Normal Tur (`a99c10d8`)
 - **Kaynak temel:** `smitelagwar/muhendislik-site` (`a99c10d854cc` normal tur / `c308961b` Canlı Tur arşivi `selvi-8ee10db5`)
 
 ## Aktif Görev
 
-- Yok — Tüm sabit olmayan tavan armatürleri (2,85 m LED `Spot`, `Avize`, `LED panel`, `Perde`, `Antre sarkıtı`), duvarlar arası eşya taşıma (`Musluk`, `Priz`, `Anahtar`, `Tablo`, `Havluluk`, `Lavabo aynası` vb.) ve zemine bırakılan duvar eşyalarının WC dahil dar alanlarda sorunsuz geri seçilmesi tamamlandı. Tüm birim testleri (`63/63` + `7/7 + 35/35`, 69/69 SHA-256) ve masaüstü (`1440×900`) + mobil (`390×844`) canlı Chromium doğrulamaları 0 konsol hatasıyla geçti.
+- Yok — 1.168 eşyanın tamamı ve tüm düzenleme akışları (tavan armatürleri, mutfak/kiler/salon seçimi, duvarlar arası ve `Kat planı` ile odalar arası taşıma, WC `Musluk` zemin bırakma/geri seçme/döndürme) baştan sona yeniden denetlendi ve yakalanan tüm gizli hatalar giderildi. Tüm birim testleri (`67/67` + `7/7 + 35/35`, 69/69 SHA-256) ve masaüstü (`1440×900`) + mobil (`390×844`) canlı Chromium doğrulamaları 0 konsol hatasıyla geçti.
 
 ## Son Tamamlanan Önemli İşler
 
-1. **Tavan Armatürleri Canlı Geometri Senkronu, Duvarlar Arası Güvenli Taşıma ve Zemine Bırakılan Eşya Geri Seçimi (`live-piece-bounds.ts`, `fps-builder.ts`, `fps-builder-engine.ts`, `editor-bar.tsx`, `fps-workspace.ts`):**
+1. **1.168 Eşya & Tüm Düzenleme Akışları Derin Yeniden Denetim ve Hata Giderimi (`live-piece-bounds.ts`, `fps-builder.ts`, `fps-workspace.ts`, `editor-bar.tsx`):**
+   - **36 `Kanepe` koltuk seçim kutusu (`live-piece-bounds.ts`):** `sofas.ts` yüksek poligonlu koltuk değişimi sırasında `kat-*.bin` üçgenlerinin çökertilmesiyle oluşan 4 mm'lik sahte sınırlar (`rawSpan < 1e-4` koruması + `degenerateIds`) ve daire grubuna alt grup eklenince `children.length > 2` yüzünden grubun atlanması giderildi; 36 koltuğun tamamı gerçek boyutuyla seçiliyor.
+   - **6 Mutfak L-tezgâhı & `Kiler` seçimi (`fps-builder.ts`):** İçi boş büyük `3,32 × 3,43 m` `Mutfak tezgâhı` kutusunun mutfaktaki diğer eşyaları (`Buzdolabı`, `Bulaşık makinesi`, `Mutfak masası`, `Mutfak sandalyesi`, `Avize`, `Spot` vb.) yutması `mounts.parts` gerçek tezgâh kolları ışın testiyle çözüldü; kamerayı saran boş kutular (`d <= 0,005`) elenerek `Kiler rafı` içindeki `Çamaşır` / `Kurutma makinesi` seçimi de temizlendi.
+   - **Odalar arası `Kat planı` (`M`) taşıma ve HUD tutarlılığı (`fps-workspace.ts`, `editor-bar.tsx`):** Eşya taşırken `M` ile `Kat planı` açıldığında `editor.enable(false)` yüzünden eşyanın düşürülmesi kaldırıldı; oda değişiminde taşınan eşya yeni odada doğrudan önizleniyor. Dairesel `Spot` için yanlış `"Duvar eşyası"` uyarısı ile gereksiz `90°` / `Q/R` ipuçları, `Tablo` için sahte `T Zemine Al` ipucu ve zemin park (`T`) modunda çıkan yanıltıcı `"Düz bir duvar seç"` mesajı (`"Boş zemin seç · Biraz geri çekil"`) düzeltildi.
+2. **Tavan Armatürleri Canlı Geometri Senkronu, Duvarlar Arası Güvenli Taşıma ve Zemine Bırakılan Eşya Geri Seçimi (`live-piece-bounds.ts`, `fps-builder.ts`, `fps-builder-engine.ts`, `editor-bar.tsx`, `fps-workspace.ts`):**
    - Korumalı 16 dosyaya dokunmadan `LivePieceBoundsCache` eklendi: yüklenen `kat-*.bin` geometrisinden her parçanın gerçek canlı 3B koordinatları (ör. kirişli tavanda `2,85 m` LED `Spot`lar, `Antre sarkıtı` ve masalar) okunarak ışın seçimi, sıcak tavan/zemin vurgu halkaları ve `editor.ts` çerçevesi gerçek 3B mesh ile milimetrik eşlendi; tavan taşımada 1:1 tavan takibi (`5,5 m` erişim), canlı tavan duvar boşluk lazerleri ve `Avize`/`Perde`/`LED panel`/`Antre sarkıtı` için yerinde `Q/R` döndürme eklendi.
    - Duvar eşyalarını taşırken `Q/R` veya tekerleğin gizlice duvar yapışmasını kapatıp eşyayı yere düşürmesi engellendi (`shouldBlockCarryWallRotate`); duvardayken eşya bakılan duvara otomatik döner, zemine indirme açıkça `T` / `Zemine al` ile yapılır ve yerleştirmeden sonra el anında temizlenir (`editor.clear()`).
    - `pickPieceByRayObb` içinde WC niş kutuları gibi parçayı/kamerayı içine alan geniş duvar kutularının parçayı gizlemesi giderildi; zemine bırakılan `Musluk` gibi küçük duvar eşyaları altın zemin köşe kılavuzlarıyla anında seçilip tekrar duvara takılabiliyor. Ayrıca dar odalarda (WC) yakın mesafe cm etiketlerinin ekranı kaplamaması için kameradan gerçek etiket mesafesine göre perspektif ölçekleme uygulandı ve mobildeki çift `Zemine` düğmesi tekilleştirildi.
@@ -62,15 +66,15 @@
 - **Soğuk `/tmp` önbelleği:** Konteyner yeniden başlarsa çevrimdışı testlerden önce `npm run assets:warm` çalıştırılmalıdır (`H-005`).
 - **ESLint React Compiler kuralları:** Tüm depo (`src/` ve `tests/`) **0 hata, 0 uyarı** durumundadır.
 
-## Son Gerçek Test Sonuçları (2026-12-24)
+## Son Gerçek Test Sonuçları (2026-12-25)
 
 | Kontrol | Ortam | Sonuç |
 |---|---|---|
 | `npm run test:unit` (tur + kiriş/clip-in + editör + canlı tur + 69/69 SHA-256 + varlık) | AI Studio konteyneri | **7/7 + 35/35 geçti** |
-| `npx --yes tsx --test tests/sanal-tur/*.test.ts` (Canlı Geometri Sınırları & Tavan/WC + Duvar Kenar/Yükseklik + FPS Workspace + Mobil Dokunmatik + Işıklı Vurgu + Metraj + Dolap + Lazer + Koltuk + Sahne) | AI Studio konteyneri | **63/63 geçti (0 hata)** |
+| `npx --yes tsx --test tests/sanal-tur/*.test.ts` (Canlı Geometri Sınırları & Koltuk/Mutfak/Kiler/Tavan/WC + Duvar Kenar/Yükseklik + FPS Workspace + Mobil Dokunmatik + Işıklı Vurgu + Metraj + Dolap + Lazer + Koltuk + Sahne) | AI Studio konteyneri | **67/67 geçti (0 hata)** |
 | `./node_modules/.bin/tsc --noEmit` | AI Studio konteyneri | **0 hata** |
 | `./node_modules/.bin/eslint src/ tests/` (tüm depo) | AI Studio konteyneri | **0 hata** |
-| Chromium 3B doğrulaması (`1440×900` masaüstü + `390×844` mobil, `?mod=orijinal&oda=10`, 2 tur) | AI Studio konteyneri | **0 konsol hatası; D10 Salon'da 2,85 m tavan LED `Spot` canlı vurgu + tavan taşıma (`152 cm` / `264 cm` lazer) + sil/geri al, D10 WC'de `Musluk` komşu duvara taşıma + `R` duvar koruma bildirimi + kompakt `↑ 135 cm` etiketi + `T` ile WC zeminine bırakıp yerden altın halkayla anında geri seçme & duvara takma hem masaüstünde hem mobilde görsel doğrulandı** |
+| Chromium 3B doğrulaması (`1440×900` masaüstü + `390×844` mobil, `?mod=orijinal&oda=10`, 2 tur) | AI Studio konteyneri | **0 konsol hatası; D10 Salon'da `Kanepe` seçimi + `Q` döndürme + `M Kat planı` ile `Antre`'ye elden düşmeden odalar arası taşıma, 2,85 m tavan `Spot` seçimi/uyarısı/taşıması, `Mutfak`'ta 11 farklı eşyanın L-tezgâh engeli olmadan seçilmesi, `WC`'de `Musluk` komşu duvar + `R` koruması + `T` zemin parkı + odalar arası zemine bırakıp yerden altın vurguyla geri seçme & `Q` döndürme ve mobilde `Kanepe` inceleme → taşıma doğrulandı** |
 
 ## Doğrulanmamış Noktalar
 

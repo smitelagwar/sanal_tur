@@ -208,3 +208,90 @@ test("ceiling fixtures (Avize, Perde, LED panel, Antre sarkıtı) rotate in plac
   assert.equal(computeInitialCarryReach("floor", 3.4), 3.4);
   assert.equal(computeInitialCarryReach("floor", 8.0), 4.2);
 });
+
+test("collapsed sofas.ts placeholder indices return null so all 36 Kanepe sofas keep full pickable bounds", () => {
+  const sofa = items.find((p) => p.unit === 10 && p.label === "Kanepe")!;
+  // Simulate sofas.ts collapsing every triangle index in sofa.ranges[0] to a single sentinel vertex
+  const [passIdx, firstTri, triCount] = sofa.ranges[0];
+  const sentinelVertex = 5;
+  const indices = new Uint32Array((firstTri + triCount) * 3);
+  indices.fill(sentinelVertex, firstTri * 3, (firstTri + triCount) * 3);
+  const positions = new Float32Array((sentinelVertex + 1) * 3);
+  positions[sentinelVertex * 3] = sofa.center[0] + 0.9;
+  positions[sentinelVertex * 3 + 1] = sofa.center[1] + 0.4;
+  positions[sentinelVertex * 3 + 2] = 0.02;
+
+  const passes: (PassGeometryArrays | null)[] = [null, null];
+  passes[passIdx] = { positions, indices };
+
+  const extracted = extractPieceLocalBoundsFromArrays(sofa, origin(sofa), passes);
+  assert.equal(extracted, null, "Collapsed sentinel-vertex sofa mesh must fall back to pieces.json bounds");
+
+  const visual = resolvePieceWorldVisualBounds(sofa, origin(sofa), new Map());
+  assert.deepEqual(visual.size, sofa.size);
+  assert.deepEqual(visual.center, sofa.center);
+});
+
+test("L-shaped Mutfak tezgâhı tests real counter arms so kitchen table, fridge, Avize and Spots are all pickable", () => {
+  const d10 = items.filter((p) => p.unit === 10);
+  const table = d10.find((p) => p.label === "Mutfak masası")!;
+  const fridge = d10.find((p) => p.label === "Buzdolabı")!;
+  const kitchenAvize = d10.find((p) => p.id === "10-x6514")!;
+  const counter = d10.find((p) => p.id === "10-x4644")!;
+
+  // Standing in the open center of D10 Mutfak (inside the giant 3.3m × 3.4m hollow AABB of Mutfak tezgâhı!)
+  const kitchenEye: [number, number, number] = [7.4, 4.9, 1.6];
+
+  const hitTable = pickPieceByRayObb(
+    kitchenEye,
+    unitRay(kitchenEye, [table.center[0], table.center[1], table.center[2]]),
+    d10,
+    (p) => origin(p),
+    12.0,
+  );
+  assert.equal(hitTable?.piece.id, table.id, "Mutfak masası must be picked instead of hollow Mutfak tezgâhı");
+
+  const hitFridge = pickPieceByRayObb(
+    kitchenEye,
+    unitRay(kitchenEye, [fridge.center[0], fridge.center[1], fridge.center[2]]),
+    d10,
+    (p) => origin(p),
+    12.0,
+  );
+  assert.equal(hitFridge?.piece.id, fridge.id, "Buzdolabı must be picked cleanly inside Mutfak");
+
+  const hitAvize = pickPieceByRayObb(
+    kitchenEye,
+    unitRay(kitchenEye, [kitchenAvize.center[0], kitchenAvize.center[1], kitchenAvize.center[2]]),
+    d10,
+    (p) => origin(p),
+    12.0,
+  );
+  assert.equal(hitAvize?.piece.id, kitchenAvize.id, "Mutfak Avize must be picked cleanly looking up");
+
+  // Aiming directly at the real west counter arm (x=5.81, y=4.66, z=0.88) still picks Mutfak tezgâhı!
+  const hitCounter = pickPieceByRayObb(
+    kitchenEye,
+    unitRay(kitchenEye, [5.81, 4.66, 0.7]),
+    d10,
+    (p) => origin(p),
+    12.0,
+  );
+  assert.equal(hitCounter?.piece.id, counter.id, "Aiming directly at counter arm must pick Mutfak tezgâhı");
+});
+
+test("Kiler Çamaşır makinesi inside open Kiler rafı frame is cleanly pickable from Kiler", () => {
+  const d10 = items.filter((p) => p.unit === 10);
+  const washer = d10.find((p) => p.label === "Çamaşır makinesi")!;
+  const kilerEye: [number, number, number] = [10.35, 10.2, 1.5];
+
+  const hitWasher = pickPieceByRayObb(
+    kilerEye,
+    unitRay(kilerEye, [washer.center[0], washer.center[1], washer.center[2]]),
+    d10,
+    (p) => origin(p),
+    12.0,
+  );
+  assert.equal(hitWasher?.piece.id, washer.id, "Çamaşır makinesi should win over enclosing open Kiler rafı");
+});
+

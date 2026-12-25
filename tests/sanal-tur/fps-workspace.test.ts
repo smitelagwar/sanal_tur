@@ -359,6 +359,70 @@ describe("Unified House Flipper FPS/FPV Workspace", () => {
       }),
       true,
     );
+    // Opening Kat planı (overlayOpen=true) while carrying MUST keep editor active so furniture carries across rooms!
+    assert.equal(
+      shouldEnableDirectDragEditor({
+        mode: "personal",
+        compareOriginal: false,
+        slot: "move",
+        overlayOpen: true,
+        locked: false,
+        carrying: true,
+        libraryOpen: false,
+        hasEditorPiece: true,
+      }),
+      true,
+    );
+  });
+
+  it("hides T Zemine Al for non-parkable Tablo and hides Q/R for circular ceiling Spot", () => {
+    const tabloHints = getDesktopShortcutHints({
+      slot: "move",
+      locked: true,
+      carrying: true,
+      pendingCopy: false,
+      wallCarrying: true,
+      canParkCarried: false,
+      forcedFloorPark: false,
+      canRotateCarried: false,
+      laserSubTool: "measure",
+      levelActive: false,
+      cabinetArmed: false,
+    });
+    assert.equal(tabloHints.some((h) => h.key === "T"), false);
+    assert.equal(tabloHints.some((h) => h.key === "Q/R"), false);
+
+    const parkedMuslukHints = getDesktopShortcutHints({
+      slot: "move",
+      locked: true,
+      carrying: true,
+      pendingCopy: false,
+      wallCarrying: false,
+      canParkCarried: true,
+      forcedFloorPark: true,
+      canRotateCarried: true,
+      laserSubTool: "measure",
+      levelActive: false,
+      cabinetArmed: false,
+    });
+    assert.equal(parkedMuslukHints.some((h) => h.key === "T" && h.label === "Duvara Tak"), true);
+    assert.equal(parkedMuslukHints.some((h) => h.key === "Q/R"), true);
+
+    const spotHints = getDesktopShortcutHints({
+      slot: "move",
+      locked: true,
+      carrying: true,
+      pendingCopy: false,
+      wallCarrying: false,
+      canParkCarried: false,
+      forcedFloorPark: false,
+      canRotateCarried: false,
+      laserSubTool: "measure",
+      levelActive: false,
+      cabinetArmed: false,
+    });
+    assert.equal(spotHints.some((h) => h.key === "Q/R"), false);
   });
 });
+
 

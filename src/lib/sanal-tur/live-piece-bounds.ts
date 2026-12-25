@@ -92,9 +92,16 @@ export function extractPieceLocalBoundsFromArrays(
 
   if (vertCount === 0 || !Number.isFinite(minX)) return null;
 
-  const sx = Math.max(0.004, maxX - minX);
-  const sy = Math.max(0.004, maxY - minY);
-  const sz = Math.max(0.004, maxZ - minZ);
+  const rawSpanX = maxX - minX;
+  const rawSpanY = maxY - minY;
+  const rawSpanZ = maxZ - minZ;
+  // Ignore collapsed/hidden placeholder meshes (e.g., sofas.ts collapses low-poly sofa
+  // indices onto a single sentinel vertex and mounts procedural meshes instead).
+  if (rawSpanX < 1e-4 && rawSpanY < 1e-4 && rawSpanZ < 1e-4) return null;
+
+  const sx = Math.max(0.004, rawSpanX);
+  const sy = Math.max(0.004, rawSpanY);
+  const sz = Math.max(0.004, rawSpanZ);
   // Sanity guard: if vertices are somehow at deleted z=-50, skip
   if (Math.abs((minZ + maxZ) * 0.5) > 20) return null;
 
@@ -198,7 +205,9 @@ export function findUnitGroupInScene(
     const obj = scene.children[i];
     if (!(obj as T.Group).isGroup) continue;
     const grp = obj as T.Group;
-    if (grp.children.length < 1 || grp.children.length > 2) continue;
+    if (grp.name === "fps-builder-visuals" || grp.children.length < 1) continue;
+    // Note: sofas.ts & instances.ts append child groups onto apartment zone groups,
+    // so children.length can exceed 2 while children[0] remains the decoded pass-0 mesh.
     const pass0 = grp.children[0] as T.Mesh | undefined;
     if (!pass0?.isMesh || !pass0.geometry?.index) continue;
     const pos = pass0.geometry.attributes?.position as T.BufferAttribute | undefined;
@@ -252,6 +261,7 @@ export function findUnitGroupInScene(
 export class LivePieceBoundsCache {
   readonly map = new Map<string, LivePieceOffset>();
   private scannedUnits = new Set<number>();
+  private degenerateIds = new Set<string>();
   private unitGroups = new Map<number, T.Group>();
 
   ensureUnit(
@@ -278,9 +288,13 @@ export class LivePieceBoundsCache {
         const sid = sourceId(piece);
         if (piece.id !== sid) continue; // copies share source's canonical local bounds
         const move = getPosition(piece);
+        if (!move || move[2] < -10) continue;
         const extracted = extractPieceLocalBoundsFromArrays(piece, move, passes);
         if (extracted) {
           this.map.set(sid, extracted);
+          this.degenerateIds.delete(sid);
+        } else {
+          this.degenerateIds.add(sid);
         }
       }
       this.scannedUnits.add(unit);
@@ -292,13 +306,15 @@ export class LivePieceBoundsCache {
     for (let i = 0; i < unitPieces.length; i++) {
       const piece = unitPieces[i];
       const sid = sourceId(piece);
-      if (piece.id !== sid || this.map.has(sid)) continue;
+      if (piece.id !== sid || this.map.has(sid) || this.degenerateIds.has(sid)) continue;
       const move = getPosition(piece);
       if (!move || move[2] < -10) continue;
       if (!passes) passes = readGroupPassArrays(group);
       const extracted = extractPieceLocalBoundsFromArrays(piece, move, passes);
       if (extracted) {
         this.map.set(sid, extracted);
+      } else {
+        this.degenerateIds.add(sid);
       }
     }
   }
@@ -306,6 +322,7 @@ export class LivePieceBoundsCache {
   clear(): void {
     this.map.clear();
     this.scannedUnits.clear();
+    this.degenerateIds.clear();
     this.unitGroups.clear();
   }
 }

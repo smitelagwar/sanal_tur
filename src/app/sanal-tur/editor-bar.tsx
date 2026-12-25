@@ -335,6 +335,21 @@ export function EditorBar({
     }
   }, [slot, editor]);
 
+  // Keep carried item live-previewed immediately after teleporting between rooms via Kat planı (M),
+  // and refresh 3D hover/pinned visuals when changing rooms.
+  const prevRoomIdRef = useRef(currentRoomId);
+  useEffect(() => {
+    if (currentRoomId === prevRoomIdRef.current) return;
+    prevRoomIdRef.current = currentRoomId;
+    if (editor.carrying) {
+      editor.preview(true);
+      appRedraw?.();
+    } else {
+      engineRef.current?.setPinnedTarget(null);
+      engineRef.current?.invalidateHover();
+    }
+  }, [currentRoomId, editor, appRedraw]);
+
   const showUndoToast = useCallback(
     (label: string, undoable = true, onUndo?: () => void) => {
       if (toastTimerRef.current !== null) {
@@ -809,7 +824,19 @@ export function EditorBar({
         if (st.selectedPiece) {
           e.preventDefault();
           e.stopImmediatePropagation();
+          const curMove = editor.position(st.selectedPiece);
+          if (!canPieceRotateInPlace(st.selectedPiece, canPark(st.selectedPiece), curMove)) {
+            playFpsSound("tool");
+            showUndoToast(
+              st.selectedPiece.mode === "ceiling"
+                ? "Spot yuvarlak olduğu için döndürmeye gerek yok · Taşımak için E"
+                : "Duvar eşyası baktığınız duvara otomatik döner · Taşımak için E",
+              false,
+            );
+            return;
+          }
           editor.rotate(delta);
+          engineRef.current?.invalidateHover();
           playFpsSound("rotate");
           return;
         }
@@ -822,8 +849,13 @@ export function EditorBar({
             return;
           }
           if (!canPieceRotateInPlace(hit.piece, canPark(hit.piece), hit.move)) {
-            playFpsSound("invalid");
-            showUndoToast("Duvar eşyası baktığınız duvara otomatik döner · Taşımak için E", false);
+            playFpsSound("tool");
+            showUndoToast(
+              hit.piece.mode === "ceiling"
+                ? "Spot yuvarlak olduğu için döndürmeye gerek yok · Taşımak için E"
+                : "Duvar eşyası baktığınız duvara otomatik döner · Taşımak için E",
+              false,
+            );
             return;
           }
           const targetPiece = hit.piece;
@@ -835,6 +867,7 @@ export function EditorBar({
             editor.rotate(delta);
             const afterMove = editor.position(targetPiece);
             editor.clear();
+            engineRef.current?.invalidateHover();
             if (afterMove[3] !== prevAngle) {
               playFpsSound("rotate");
               setHovered((prev) =>
@@ -881,6 +914,7 @@ export function EditorBar({
               }
               editor.reset();
               editor.clear();
+              engineRef.current?.invalidateHover();
               const restored = editor.position(targetPiece);
               setHovered((prev) =>
                 prev && prev.kind === "piece" && prev.piece.id === targetPiece.id
@@ -1602,12 +1636,24 @@ export function EditorBar({
               { key: "Del", label: "Sil" },
             ];
 
+  const carriedPiece = carrying ? view?.piece : undefined;
+  const canRotateCarried = carriedPiece
+    ? !shouldBlockCarryWallRotate(carriedPiece.mode, !!view?.forced) &&
+      carriedPiece.label !== "Spot"
+    : false;
+  const displayCarryReason =
+    view?.forced && view?.reason === "Düz bir duvar seç"
+      ? "Boş zemin seç · Biraz geri çekil"
+      : view?.reason || "Yer uygun değil";
   const shortcutItems = getDesktopShortcutHints({
     slot,
     locked,
     carrying,
     pendingCopy: !!view?.pendingCopy,
-    wallCarrying: carrying && view?.piece?.mode === "wall" && !view?.forced,
+    wallCarrying: carrying && carriedPiece?.mode === "wall" && !view?.forced,
+    canParkCarried: carriedPiece ? canPark(carriedPiece) : false,
+    forcedFloorPark: !!view?.forced,
+    canRotateCarried,
     laserSubTool: laserHud.subTool,
     levelActive,
     cabinetArmed: !!cabinetHud.armedLabel || cabinetHud.moving,
@@ -1872,9 +1918,7 @@ export function EditorBar({
           )}
           <span className={hud.targetHintRow}>
             {view?.invalid ? (
-              <span className={hud.targetHint}>
-                {view.reason || "Yer uygun değil"}
-              </span>
+              <span className={hud.targetHint}>{displayCarryReason}</span>
             ) : view?.pendingCopy ? (
               <>
                 <span className={hud.hintItem}>
@@ -2110,9 +2154,7 @@ export function EditorBar({
                 </span>
               ) : null}
               {view?.invalid && (
-                <span className={hud.contextWarn}>
-                  · {view.reason || "Yer uygun değil"}
-                </span>
+                <span className={hud.contextWarn}>· {displayCarryReason}</span>
               )}
             </div>
 
@@ -2122,8 +2164,10 @@ export function EditorBar({
                 className={`${hud.ctxBtn} ${hud.ctxBtnPrimary}`}
                 title="Eline al ve taşı (E)"
                 onClick={() => {
+                  const target = p;
                   runEditableAction(() => {
                     editor.lift();
+                    applyInitialCarryReach(target);
                     playFpsSound("pick");
                   });
                 }}
@@ -2145,7 +2189,7 @@ export function EditorBar({
               </button>
             )}
 
-            {(!wall || (canPark(p) && !!view?.forced)) && !locked && (
+            {(!wall || (canPark(p) && !!view?.forced)) && p.label !== "Spot" && !locked && (
               <>
                 <button
                   type="button"
@@ -2232,6 +2276,7 @@ export function EditorBar({
                   const pos = editor.position(p);
                   runEditableAction(() => {
                     editor.erase();
+                    engineRef.current?.invalidateHover();
                     playFpsSound("delete");
                     engineRef.current?.triggerPulse(
                       [pos[0], pos[1], pos[2]],
@@ -2254,6 +2299,7 @@ export function EditorBar({
                 aria-label="İlk konuma getir"
                 onClick={() => {
                   editor.reset();
+                  engineRef.current?.invalidateHover();
                   playFpsSound("undo");
                 }}
               >
@@ -2575,6 +2621,7 @@ export function EditorBar({
                           editor.rotate(-90);
                           const afterMove = editor.position(targetPiece);
                           editor.clear();
+                          engineRef.current?.invalidateHover();
                           if (afterMove[3] !== prevAngle) {
                             playFpsSound("rotate");
                             setInspectedHit((prev) =>
@@ -2649,6 +2696,7 @@ export function EditorBar({
                           editor.cancel();
                           editor.reset();
                           editor.clear();
+                          engineRef.current?.invalidateHover();
                           const restored = editor.position(targetPiece);
                           setInspectedHit((prev) =>
                             prev &&
@@ -2800,13 +2848,13 @@ export function EditorBar({
                       </span>
                       {view?.invalid && (
                         <span className={hud.mobileSheetWarn}>
-                          {view.reason || "Yer uygun değil"}
+                          {displayCarryReason}
                         </span>
                       )}
                     </>
                   ) : view?.invalid ? (
                     <span className={hud.mobileSheetWarn}>
-                      {view.reason || "Yer uygun değil"}
+                      {displayCarryReason}
                     </span>
                   ) : (
                     <span className={hud.mobileSheetMeta}>
@@ -2875,7 +2923,7 @@ export function EditorBar({
                   </button>
                 )}
 
-                {(!wall || (canPark(p) && !!view?.forced)) && (
+                {(!wall || (canPark(p) && !!view?.forced)) && p.label !== "Spot" && (
                   <button
                     type="button"
                     className={hud.mobileActBtn}

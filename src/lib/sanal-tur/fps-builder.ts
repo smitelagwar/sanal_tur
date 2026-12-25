@@ -1,8 +1,11 @@
+import mounts from "@/app/sanal-tur/mounts.json";
 import {
   dimensions,
   parked,
   positionOf,
   radians,
+  relative,
+  sourceId,
   standOff,
   validLayout,
   walls,
@@ -14,6 +17,9 @@ import {
   resolvePieceWorldVisualBounds,
   type LivePieceOffset,
 } from "./live-piece-bounds";
+
+const COUNTER_PARTS: Record<string, { center: number[]; size: number[] }[]> =
+  mounts.parts;
 
 export type FpsTool = "move" | "copy" | "delete";
 
@@ -860,14 +866,50 @@ export function pickPieceByRayObb(
               ? 0.025
               : 0.012;
 
-    const hitDist = rayObbDistance(
-      rayOrigin,
-      rayDir,
-      visual.center,
-      dims,
-      move[3],
-      pad,
-    );
+    // For L-shaped counters (e.g. Mutfak tezgâhı), test the real solid sub-arms
+    // instead of the giant hollow bounding box that spans the empty kitchen center.
+    const subParts = COUNTER_PARTS[sourceId(piece)];
+    let hitDist = Infinity;
+    let hitCenter: readonly [number, number, number] = visual.center;
+
+    if (subParts && subParts.length > 0) {
+      for (let sp = 0; sp < subParts.length; sp++) {
+        const part = subParts[sp];
+        const rel = relative(
+          [part.center[0], part.center[1], piece.center[2]],
+          piece.center,
+          move,
+        );
+        const partCenter: [number, number, number] = [rel[0], rel[1], visual.center[2]];
+        const partDims: [number, number, number] = [part.size[0], part.size[1], dims[2]];
+        const d = rayObbDistance(
+          rayOrigin,
+          rayDir,
+          partCenter,
+          partDims,
+          move[3],
+          pad,
+        );
+        if (d > 0.005 && d < hitDist) {
+          hitDist = d;
+          hitCenter = partCenter;
+        }
+      }
+    } else {
+      const d = rayObbDistance(
+        rayOrigin,
+        rayDir,
+        visual.center,
+        dims,
+        move[3],
+        pad,
+      );
+      // Ignore hitDist <= 0.005 (camera eye strictly inside a surrounding/hollow OBB like
+      // an open shelf frame or shower enclosure) so it never blinds rays to items in front.
+      if (d > 0.005) {
+        hitDist = d;
+      }
+    }
     if (hitDist === Infinity || hitDist > maxRange) continue;
 
     // Wall occlusion: ignore walls that contain the piece itself (recessed wall fixtures
@@ -878,7 +920,7 @@ export function pickPieceByRayObb(
       const wh = wallHits[w];
       if (wh.dist >= hitDist - wallTol) continue;
       if (
-        pointInsideBoxWithMargin(visual.center, wh.box, 0.06) ||
+        pointInsideBoxWithMargin(hitCenter, wh.box, 0.06) ||
         pointInsideBoxWithMargin(rayOrigin, wh.box, 0.04)
       ) {
         continue;
@@ -888,8 +930,8 @@ export function pickPieceByRayObb(
     }
     if (occluded) continue;
 
-    // Small fixtures, ceiling spots, parked items, and tabletop accessories win cleanly
-    // over larger surrounding furniture, floors, and rugs.
+    // Small fixtures, ceiling spots, parked items, tabletop accessories, and nested appliances
+    // (like Çamaşır/Kurutma makinesi inside an open Kiler rafı) win cleanly over larger frames.
     let score = hitDist;
     if (isParked && isCompactFixture) score -= 0.14;
     else if (isThinCeiling) score -= 0.1;
@@ -897,6 +939,7 @@ export function pickPieceByRayObb(
     else if (piece.mode === "surface") score -= 0.08;
     else if (piece.mode === "ceiling") score -= 0.04;
     else if (piece.mode === "rug") score += 0.08;
+    else if (piece.label === "Kiler rafı") score += 0.06;
 
     if (score < bestScore) {
       bestScore = score;

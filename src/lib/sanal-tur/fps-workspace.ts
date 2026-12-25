@@ -240,6 +240,9 @@ export function getDesktopShortcutHints(params: {
   carrying: boolean;
   pendingCopy: boolean;
   wallCarrying?: boolean;
+  canParkCarried?: boolean;
+  forcedFloorPark?: boolean;
+  canRotateCarried?: boolean;
   laserSubTool: LaserSubTool;
   levelActive: boolean;
   cabinetArmed: boolean;
@@ -262,29 +265,31 @@ export function getDesktopShortcutHints(params: {
       if (params.pendingCopy) {
         wallHints.push({ key: "Shift+Tık", label: "Çoklu" });
       }
+      if (params.canParkCarried !== false) {
+        wallHints.push({ key: "T", label: "Zemine Al" });
+      }
       wallHints.push(
-        { key: "T", label: "Zemine Al" },
         { key: "M", label: "Plan" },
         { key: "Sağ Tık", label: "İptal" },
       );
       return wallHints;
     }
+    const hints: ShortcutHintItem[] = [{ key: "Sol Tık", label: "Bırak" }];
     if (params.pendingCopy) {
-      return [
-        { key: "Sol Tık", label: "Bırak" },
-        { key: "Shift+Tık", label: "Çoklu" },
-        { key: "Q/R", label: "Döndür" },
-        { key: "Tekerlek", label: "Mesafe" },
-        { key: "Sağ Tık", label: "İptal" },
-      ];
+      hints.push({ key: "Shift+Tık", label: "Çoklu" });
     }
-    return [
-      { key: "Sol Tık", label: "Bırak" },
-      { key: "Q/R", label: "Döndür" },
-      { key: "Tekerlek", label: "Mesafe" },
-      { key: "M", label: "Plan" },
-      { key: "Sağ Tık", label: "İptal" },
-    ];
+    if (params.canRotateCarried !== false) {
+      hints.push({ key: "Q/R", label: "Döndür" });
+    }
+    if (params.forcedFloorPark && params.canParkCarried) {
+      hints.push({ key: "T", label: "Duvara Tak" });
+    }
+    hints.push({ key: "Tekerlek", label: "Mesafe" });
+    if (!params.pendingCopy) {
+      hints.push({ key: "M", label: "Plan" });
+    }
+    hints.push({ key: "Sağ Tık", label: "İptal" });
+    return hints;
   }
 
   if (params.slot === "laser") {
@@ -400,14 +405,20 @@ export function shouldEnableDirectDragEditor(params: {
   if (
     params.mode === "version" ||
     params.compareOriginal ||
-    !isFurnitureSlot(params.slot) ||
-    params.overlayOpen
+    !isFurnitureSlot(params.slot)
   ) {
+    return false;
+  }
+  // Never tear down an active carry when opening Kat planı (M) so users can carry
+  // furniture between rooms of the same apartment seamlessly!
+  if (params.carrying) {
+    return true;
+  }
+  if (params.overlayOpen) {
     return false;
   }
   return (
     params.locked ||
-    params.carrying ||
     params.libraryOpen ||
     params.hasEditorPiece ||
     !!params.pendingAction
