@@ -1,16 +1,27 @@
 # STATUS.md — Anlık Proje Durumu
 
-- **Son güncelleme:** 2026-12-25
-- **Mevcut aşama:** **Evrensel Çoklu Tur Motoru (`TourPack v1` Standardı — Drop-In Paket Keşfi, GLB 3B Tur Sürücüsü, Çoklu Proje `tour_layouts` Veritabanı, Otomatik Kat Planı & CLI)** + Kısa `/t/[token]` Paylaşım & QR + Varsayılan House Flipper FPS/FPV Çalışma Alanı + Otomatik Metraj Özeti + Görsel Dolap & Cihaz + Sade 3B Lazer/İşaretleme + 36 Koltuk + Sahne V2
+- **Son güncelleme:** 2026-12-26
+- **Mevcut aşama:** **360° Oda Gezintisi (`360° Gez`) + Mimari Render Görünümü + Stüdyo 3B Maket + `pano-360-v1` Sürücüsü** + 3B Kuşbakışı Maket & Kesintisiz Otomatik Sunum + Evrensel Çoklu Tur Motoru (`TourPack v1`) + Kısa `/t/[token]` Paylaşım & QR + House Flipper FPS/FPV Çalışma Alanı + Metraj + Dolap & Cihaz + Lazer/İşaretleme
 - **Kaynak temel:** `smitelagwar/muhendislik-site` (`a99c10d854cc` normal tur / `c308961b` Canlı Tur arşivi `selvi-8ee10db5`)
 
 ## Aktif Görev
 
-- Yok — **Evrensel Çoklu Tur Motoru (`TourPack v1` Standardı)** baştan sona tamamlandı, 18 kalemlik derin denetimle sertleştirildi ve gerçek ikili `.glb` paketiyle canlı Chromium'da uçtan uca doğrulandı (`84/84` + `7/7` + `35/35`, 69/69 SHA-256, `tourpack:validate`, `tsc` 0, `eslint` 0, 0 konsol hatası).
+- Yok — **360° Oda Gezintisi (`360° Gez`), Mimari Render Görünümü (`Mimari Render | Gün Işığı | Altın Saat | Orijinal`), Açık Stüdyo 3B Maket (`Açık Stüdyo`, canlı azimut, `Döndür`, oda odak şeridi) ve evrensel `pano-360-v1` sürücüsü** tamamlandı, masaüstü (`1280×720`) ve mobil (`390×844`) canlı Chromium testlerinden **0 hata** ile geçti (`108/108` + `7/7` + `35/35`, 69/69 SHA-256, `tsc` 0, `eslint` 0).
 
 ## Son Tamamlanan Önemli İşler
 
-1. **Evrensel Çoklu Tur Motoru (`TourPack v1`) Derin Denetim ve Gerçek `.glb` Uçtan Uca Doğrulaması (`glb-scene-adapter.ts`, `glb-tour-viewer.tsx`, `surumler/**`, `canli-baslat/route.ts`, `t/[token]/gorsel/route.ts`, `proje-client.tsx`, `canli-hazirlik-dialog.tsx`, `sahne-catalog.tsx`, `docs/TOURPACK.md`, `tests/sanal-tur/tour-pack.test.ts`):**
+1. **Evrensel `360° Gez` (Kapı Geçişli Panorama Gezintisi), Mimari Render Görünümü, Stüdyo 3B Maket ve `pano-360-v1` Sürücüsü (`pano-walk.ts`, `pano-walk-overlay.tsx`, `pano-walk.module.css`, `pano-tour-viewer.tsx`, `dollhouse-engine.ts`, `dollhouse-overlay.tsx`, `dollhouse.module.css`, `tour-pack.ts`, `interior.tsx`, `glb-tour-viewer.tsx`, `proje-client.tsx`, `fps-workspace.ts`, `scripts/tourpack.mjs`, `tests/sanal-tur/pano-walk.test.ts`):**
+   - **`360° Gez` (`G` / `?gorunum=pano`):** Hem canlı 3B sahnelerde (`selvi-kat-bin-v1`, `glb-scene-v1`) hem gerçek 360° equirectangular panorama küresi içeren `TourPack v1` projelerinde çalışır. Gerçek `map.bin` kapı eşiğinden (veya açık `links` / en yakın komşu yedeğinden) 3B'den ekrana yansıtılan çakışmasız yüzer kapı okları (`Mutfak ↗`, `Oturma odası ↖`), sağ-üst `[Kat planı | + | − | Hizala]` + dönen görüş konili canlı Mini Kat Planı, oda eşleşmeli `Render Foto` önizleme kartı, editöryal serif oda başlığı + `m²` ve altta hızlı oda geçiş şeridi içerir.
+   - **Mimari Render Görünümü (`V`):** Normal 3B yürüyüşte ve `360° Gez`'de varsayılan aktif sıcak mimari render tonlaması (`Mimari Render | Gün Işığı | Altın Saat | Orijinal`); `glb-scene-v1` üzerinde Three.js `toneMappingExposure` ve güneş rengini de gerçek zamanlı ayarlar.
+   - **Stüdyo 3B Maket Yükseltmesi:** `Açık Stüdyo` sıcak krem mimari kâğıt arka planı (`#f6f2eb` + `uLightStudio` taban gölgelendiricisi), canlı 3 haneli azimut göstergesi (`321°`), `Döndür` otomatik turntable ve altta tek oda odaklı şerit (`Daire | Antre | Salon | Mutfak | ...` + `"${oda} İçine Gir ↗"`).
+   - **Evrensel `pano-360-v1` Sürücüsü:** `TourPack v1` şemasına opsiyonel `panoramas`, `exterior` (360° dış cephe döner görünüm) ve `promoVideo` alanları ile tam `PanoTourViewer` (`Dış Cephe`, `Daireyi Gez`, `Kat Planı`, `Tanıtım Filmi`, `Paylaş`) eklendi.
+   - **Canlı görsel denetim düzeltmeleri:** `360° Gez` oda geçişindeki `g.switched` kamera yarışı (hedef odanın içine tam oturma), boşta `0` rAF tüketen isteğe bağlı döngü (`scheduleTick`), `1280×720` üst çubuk temizliği ve `390×844` mobilde `33 px` boşluklu çakışmasız üst ikon çubuğu giderilip doğrulandı.
+
+1. **Evrensel 3B Kuşbakışı Maket (Dollhouse) + Kesintisiz El Kamerası Otomatik Sunum (`dollhouse-cinema.ts`, `walkthrough-path.ts`, `dollhouse-engine.ts`, `dollhouse-overlay.tsx`, `dollhouse.module.css`, `cinema-overlay.tsx`, `cinema.module.css`, `interior.tsx`, `glb-tour-viewer.tsx`, `proje-client.tsx`, `fps-workspace.ts`, `tests/sanal-tur/{dollhouse-cinema,walkthrough-path}.test.ts`):**
+   - **3B Kuşbakışı Maket (`O`):** `selvi-kat-bin-v1` için özel yatay mimari kesit gölgelendiricili (`uCutZ`, ceviz/kömür kesit kenarı, mimari çizim tabanı, şampanya-altın konum halkası) ve çakışmasız 2B ekran etiket dağılımlı `DollhouseEngine`; `glb-scene-v1` için yerel kesit düzlemi (`localClippingEnabled`) + tavan gizlemeli yerleşik maket eklendi. `Bu Daire | Tüm Kat`, `3B Maket | Üstten | Çapraz`, kesit yüksekliği sürgüsü, odaya tıklayınca süzülerek giriş ve `?gorunum=maket` doğrudan açılış desteklenir.
+   - **Kesintisiz El Kamerası + Oda Oda Otomatik Sunum (`P`):** Varsayılan **Kesintisiz** modda kamera daire dışındaki kat holünde gerçek 3B daire kapısının önünde başlar, kapıya yaklaştıkça korumalı `tour.ts`'e dokunmadan 3B kapıyı fiziksel olarak açar, duvar-boşluğu ağırlıklı A* + Chaikin yumuşatmalı yürüme rotasıyla (`walkthrough-path.ts`) kesinti olmadan odaları dolaşır (`map.bin` ile D10–D15'in 6'sında da sıfır kopuk geçiş doğrulandı; `glb-scene-v1` için ızgarasız sürekli eğri yedeği çalışır). Tek tıkla `Kesintisiz | Oda Oda`, `0.75× / 1× / 1.5×`, `Bu Daire | Tüm Kat`, tıklanabilir durak çubuğu, sürükleyince serbest bakışa geçme ve `?sunum=1` desteklenir.
+   - **Canlı görsel denetim düzeltmeleri:** `1280×720` masaüstü üst çubuğunda merkez düzenleme çubuğu ile `3B Maket` çakışması giderildi; yazılım WebGL (`SwiftShader`) üzerinde `dollhouse-engine.ts` `fenceSync` kilitlenmesi kaldırılarak mobilde (`390×844`) 3B maketin anında görünmesi, 13 oda etiketinin çakışmasız yerleşmesi ve 2 satırlı taşmasız mobil alt çubuk sağlandı.
+2. **Evrensel Çoklu Tur Motoru (`TourPack v1`) Derin Denetim ve Gerçek `.glb` Uçtan Uca Doğrulaması (`glb-scene-adapter.ts`, `glb-tour-viewer.tsx`, `surumler/**`, `canli-baslat/route.ts`, `t/[token]/gorsel/route.ts`, `proje-client.tsx`, `canli-hazirlik-dialog.tsx`, `sahne-catalog.tsx`, `docs/TOURPACK.md`, `tests/sanal-tur/tour-pack.test.ts`):**
    - `glb-scene-adapter.ts` içine Y-Up ve Z-Up (`root.rotation.x = -PI/2`) koordinat dönüşümleri (`roomToWorldPosition`, `worldToRoomCoords`, `computeGlbLocalTransform`), `glb-N-` önek temizliği ve tüm paketler için geçerli `LayoutDiffSummary` üreten `computeGenericLayoutDiff` eklendi; `surumler` API uçlarındaki bozuk fark şeması ve `canli-baslat` SQL proje ID normalleştirmesi düzeltildi.
    - `GlbTourViewer` içinde radyan `yaw` hatası, `?mod=orijinal`/paylaşımda taslak sızıntısı, üst çubuk `Düzenle / Orijinal (B)` geçişi, silme sonrası kaybolmayan kalıcı `Geri al` (`Ctrl+Z`), React 19 StrictMode çift yığın hatası, `tour.module.css` `.studio svg/button` sızıntısı (`createPortal`), dokunmatik/serbest sürükleme bakışı (`clientX/Y`), duvar arkası seçim korumalı ışın testi, normal-duyarlı 3B metraj (kalın döşeme/tavan çift sayım koruması), sıcak altın `Kat Planı` vurgu rengi, `BoxHelper` seçili çerçeve, bulut/sürüm senkronu ve tam WebGL bellek temizliği giderildi.
    - `/t/[token]/gorsel` içinde `selvi` önbellek/yedek akışı yalnızca Selvi yollarına sınırlandırılarak yabancı paketlerde yanlış görsel/döngü riski kapatıldı; `CanliHazirlikDialog` yalnızca `liveTour` destekli projeleri listeleyecek biçimde filtrelendi.
@@ -80,16 +91,15 @@
 - **Soğuk `/tmp` önbelleği:** Konteyner yeniden başlarsa çevrimdışı testlerden önce `npm run assets:warm` çalıştırılmalıdır (`H-005`).
 - **ESLint:** Tüm depo (`src/`, `tests/`, `scripts/tourpack.mjs`) **0 hata** durumundadır.
 
-## Son Gerçek Test Sonuçları (2026-12-25)
+## Son Gerçek Test Sonuçları (2026-12-26)
 
 | Kontrol | Ortam | Sonuç |
 |---|---|---|
 | `npm run test:unit` (tur + kiriş/clip-in + editör + canlı tur + 69/69 SHA-256 + `016_tour_pack_layouts.sql` PGlite) | AI Studio konteyneri | **7/7 + 35/35 geçti** |
-| `./node_modules/.bin/tsx --test tests/sanal-tur/*.test.ts` (TourPack v1 + Y/Z-Up GLB dönüşümleri + Generic Diff + Kısa `/t/[token]` & QR + Canlı Geometri Sınırları + FPS + Metraj + Dolap + Lazer + Koltuk + Sahne) | AI Studio konteyneri | **84/84 geçti (0 hata)** |
-| `npm run tourpack:validate` | AI Studio konteyneri | **Geçti (`mustafa-selvi`, 77 oda — temiz depo)** |
+| `./node_modules/.bin/tsx --test tests/sanal-tur/*.test.ts` (360° Gez & Render Look & `pano-360-v1` + 3B Maket & Sunum + Gerçek `map.bin` Kesintisiz Yürüyüş D10–D15 + TourPack v1 + GLB + Kısa `/t/[token]` & QR + Canlı Geometri + FPS + Metraj + Dolap + Lazer + Koltuk + Sahne) | AI Studio konteyneri | **108/108 geçti (0 hata)** |
 | `./node_modules/.bin/tsc --noEmit` | AI Studio konteyneri | **0 hata** |
 | `./node_modules/.bin/eslint src/ tests/ scripts/tourpack.mjs` | AI Studio konteyneri | **0 hata** |
-| Gerçek ikili `.glb` + PNG paketiyle canlı Chromium (`1440×900`) uçtan uca doğrulaması (`audit-glb-test` oluşturulup test sonrası silindi: katalog geçişi, WebGL yükleme, eşya tıklayıp seçme/90°/kaldırma/kalıcı Geri al, sıcak altın tam boy Kat Planı, exact `36,0 m²` Metraj, `Orijinal ↔ Düzenle`, `/t/<token>/gorsel` `200 image/png`) | AI Studio konteyneri | **0 konsol hatası, 0 uyarı** |
+| Canlı Chromium masaüstü (`1280×720`) ve mobil (`390×844`) doğrulaması (`360° Gez` tek satır üst çubuk + Salon → Mutfak gerçek kapı geçişi + canlı Mini Kat Planı + `Mimari Render` tonlama; `3B Maket` `Açık Stüdyo` + `321°` azimut + `Salon` odak + `Salon İçine Gir`; `390×844` mobilde `33 px` üst boşluk + `scrollWidth === innerWidth`) | AI Studio konteyneri | **0 konsol hatası, 0 uyarı** |
 
 ## Doğrulanmamış Noktalar
 

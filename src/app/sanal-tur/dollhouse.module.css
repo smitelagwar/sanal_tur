@@ -337,6 +337,254 @@
   filter: brightness(1.08);
 }
 
+.azimuthBadge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 34px;
+  min-width: 52px;
+  padding: 0 11px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(24, 22, 20, 0.92);
+  color: #e9d1a3;
+  font-size: 12.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.03em;
+}
+
+.studioBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(24, 22, 20, 0.92);
+  color: #f5f1e8;
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.studioBtn:hover {
+  background: rgba(42, 38, 34, 0.96);
+  border-color: rgba(217, 180, 110, 0.45);
+}
+
+.studioBtnActive {
+  background: #d9b46e;
+  border-color: #d9b46e;
+  color: #191714;
+  font-weight: 600;
+}
+
+.studioBtnActive:hover {
+  background: #e3c180;
+  color: #191714;
+}
+
+/* Bottom per-room spotlight focus strip (Mimar Öner 3D Model style) */
+.roomFocusRow {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  max-width: 100%;
+  flex-wrap: nowrap;
+}
+
+.roomFocusStrip {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  background: rgba(22, 20, 18, 0.92);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.36);
+  overflow-x: auto;
+  max-width: min(760px, calc(100vw - 32px));
+  scrollbar-width: none;
+}
+
+.roomFocusStrip::-webkit-scrollbar {
+  display: none;
+}
+
+.roomFocusChip {
+  flex-shrink: 0;
+  height: 28px;
+  padding: 0 11px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: rgba(245, 241, 232, 0.78);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+
+.roomFocusChip:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+}
+
+.roomFocusChipActive {
+  background: #f5efe5;
+  color: #191714;
+  font-weight: 600;
+}
+
+.roomFocusChipActive:hover {
+  background: #ffffff;
+  color: #191714;
+}
+
+.enterRoomCta {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: none;
+  background: #d9b46e;
+  color: #191714;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.34);
+  transition: filter 0.15s ease;
+}
+
+.enterRoomCta:hover {
+  filter: brightness(1.07);
+}
+
+/* Warm architectural cream paper studio mode ([data-studio="light"]) */
+.backdrop[data-studio="light"] {
+  background: #f6f2eb;
+  color: #1c1915;
+}
+
+.backdrop[data-studio="light"] .titleBlock {
+  text-shadow: none;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: rgba(251, 248, 242, 0.92);
+  border: 1px solid rgba(28, 25, 21, 0.12);
+  box-shadow: 0 4px 14px rgba(28, 25, 21, 0.08);
+}
+
+.backdrop[data-studio="light"] .titleMain {
+  color: #1c1915;
+}
+
+.backdrop[data-studio="light"] .titleMeta {
+  color: rgba(28, 25, 21, 0.68);
+}
+
+.backdrop[data-studio="light"] .backBtn,
+.backdrop[data-studio="light"] .studioBtn,
+.backdrop[data-studio="light"] .azimuthBadge {
+  background: rgba(251, 248, 242, 0.95);
+  border-color: rgba(28, 25, 21, 0.14);
+  color: #1c1915;
+  box-shadow: 0 4px 14px rgba(28, 25, 21, 0.08);
+}
+
+.backdrop[data-studio="light"] .studioBtnActive {
+  background: #1c1915;
+  border-color: #1c1915;
+  color: #fbf8f2;
+}
+
+.backdrop[data-studio="light"] .azimuthBadge {
+  color: #8c6b32;
+}
+
+.backdrop[data-studio="light"] .iconBtn {
+  background: rgba(251, 248, 242, 0.95);
+  border-color: rgba(28, 25, 21, 0.14);
+  color: #1c1915;
+}
+
+.backdrop[data-studio="light"] .iconBtn:hover {
+  background: #efe8dc;
+  border-color: rgba(140, 107, 50, 0.45);
+}
+
+.backdrop[data-studio="light"] .pinBtn {
+  background: rgba(251, 248, 242, 0.94);
+  border-color: rgba(28, 25, 21, 0.18);
+  color: #1c1915;
+  box-shadow: 0 6px 16px rgba(28, 25, 21, 0.12);
+}
+
+.backdrop[data-studio="light"] .pinCurrent {
+  background: #1c1915;
+  border-color: #1c1915;
+  color: #f6e0b5;
+}
+
+.backdrop[data-studio="light"] .whisper {
+  background: rgba(251, 248, 242, 0.94);
+  border-color: rgba(28, 25, 21, 0.12);
+  color: rgba(28, 25, 21, 0.78);
+}
+
+.backdrop[data-studio="light"] .dock,
+.backdrop[data-studio="light"] .roomFocusStrip {
+  background: rgba(251, 248, 242, 0.96);
+  border-color: rgba(28, 25, 21, 0.14);
+  box-shadow: 0 12px 30px rgba(28, 25, 21, 0.12);
+}
+
+.backdrop[data-studio="light"] .segGroup {
+  background: rgba(28, 25, 21, 0.06);
+}
+
+.backdrop[data-studio="light"] .segBtn,
+.backdrop[data-studio="light"] .roomFocusChip {
+  color: rgba(28, 25, 21, 0.72);
+}
+
+.backdrop[data-studio="light"] .segBtn:hover,
+.backdrop[data-studio="light"] .roomFocusChip:hover {
+  color: #1c1915;
+  background: rgba(28, 25, 21, 0.06);
+}
+
+.backdrop[data-studio="light"] .segBtnActive,
+.backdrop[data-studio="light"] .roomFocusChipActive {
+  background: #1c1915;
+  color: #fbf8f2;
+}
+
+.backdrop[data-studio="light"] .divider {
+  background: rgba(28, 25, 21, 0.12);
+}
+
+.backdrop[data-studio="light"] .cutControl,
+.backdrop[data-studio="light"] .cutValue {
+  color: #1c1915;
+}
+
+.backdrop[data-studio="light"] .primaryBtn,
+.backdrop[data-studio="light"] .enterRoomCta {
+  background: #1c1915;
+  color: #fbf8f2;
+}
+
 @media (max-width: 760px) {
   .topBar {
     top: 10px;
@@ -349,46 +597,96 @@
   }
 
   .backBtn {
-    height: 40px;
-    padding: 0 12px;
-    font-size: 13px;
-  }
-
-  .whisper {
-    bottom: 76px;
-    font-size: 11.5px;
-    max-width: calc(100vw - 24px);
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  .dockWrap {
-    bottom: 10px;
-    max-width: calc(100vw - 16px);
-  }
-
-  .dock {
-    padding: 6px 8px;
-    gap: 6px;
-  }
-
-  .cutControl {
-    display: none;
-  }
-
-  .segBtn {
     height: 36px;
     padding: 0 10px;
     font-size: 12px;
   }
+}
 
-  .iconBtn {
-    width: 36px;
-    height: 36px;
+@media (max-width: 520px) {
+  .titleBlock {
+    display: none;
+  }
+}
+
+@media (max-width: 760px) {
+
+  .studioBtn {
+    height: 34px;
+    padding: 0 9px;
+    font-size: 11.5px;
+  }
+
+  .studioBtn span {
+    display: none;
+  }
+
+  .azimuthBadge {
+    height: 34px;
+    min-width: 44px;
+    padding: 0 8px;
+    font-size: 11.5px;
+  }
+
+  .pinBtn {
+    padding: 4px 8px;
+    font-size: 11px;
+    gap: 4px;
+  }
+
+  .pinArea {
+    display: none;
+  }
+
+  .whisper {
+    display: none;
+  }
+
+  .dockWrap {
+    bottom: max(10px, env(safe-area-inset-bottom));
+    width: calc(100vw - 16px);
+    max-width: 390px;
+  }
+
+  .roomFocusRow {
+    width: 100%;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .roomFocusStrip {
+    max-width: 100%;
+    width: 100%;
+  }
+
+  .enterRoomCta {
+    height: 32px;
+    font-size: 12px;
+  }
+
+  .dock {
+    width: 100%;
+    flex-wrap: wrap;
+    justify-content: center;
+    overflow-x: visible;
+    padding: 7px 8px;
+    gap: 6px;
+  }
+
+  .cutControl,
+  .divider,
+  .iconGroup {
+    display: none;
+  }
+
+  .segBtn {
+    height: 34px;
+    padding: 0 9px;
+    font-size: 11.5px;
   }
 
   .primaryBtn {
-    height: 36px;
+    height: 34px;
     padding: 0 11px;
     font-size: 12px;
   }

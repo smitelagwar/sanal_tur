@@ -23,14 +23,25 @@ import {
   type CinemaStop,
   type DollhouseScope,
 } from "@/lib/sanal-tur/dollhouse-cinema";
+import {
+  buildWalkthroughTimeline,
+  evaluateWalkthroughAtTime,
+  type EntrancePortal,
+  type WalkNavGrid,
+} from "@/lib/sanal-tur/walkthrough-path";
 import styles from "./cinema.module.css";
 
 const SPEEDS: readonly CinemaSpeed[] = [0.75, 1, 1.5];
+
+export type CinemaStyle = "walkthrough" | "stops";
 
 export function CinemaOverlay({
   project,
   initialUnit,
   initialScope = "unit",
+  initialStyle = "walkthrough",
+  navGrid = null,
+  entrancePortals,
   night,
   onToggleNight,
   onGoToStop,
@@ -41,10 +52,16 @@ export function CinemaOverlay({
   project: TourProject;
   initialUnit: number;
   initialScope?: DollhouseScope;
+  /** Default "walkthrough" = continuous handheld steadicam tour from entrance door room-to-room */
+  initialStyle?: CinemaStyle;
+  /** Optional 2D walkability grid for collision-free doorway pathfinding */
+  navGrid?: WalkNavGrid | null;
+  /** Optional entrance door coordinates so walkthrough opens outside in the hallway */
+  entrancePortals?: readonly EntrancePortal[];
   night: boolean;
   onToggleNight: () => void;
-  /** Called once whenever the presentation enters a new room stop */
-  onGoToStop: (stop: CinemaStop) => void;
+  /** Called whenever a stop (or new apartment unit in walkthrough mode) needs to be ensured/loaded */
+  onGoToStop: (stop: CinemaStop, meta?: { isWalkthrough?: boolean }) => void;
   /**
    * Called each animation frame while playing (or null when paused/exited so
    * the user regains free mouse/touch look inside the current room).
@@ -57,13 +74,28 @@ export function CinemaOverlay({
   const [scope, setScope] = useState<DollhouseScope>(
     hasMultipleUnits ? initialScope : "unit",
   );
+  const [tourStyle, setTourStyle] = useState<CinemaStyle>(initialStyle);
   const [speed, setSpeed] = useState<CinemaSpeed>(1);
   const [playing, setPlaying] = useState(true);
   const [pausedByUser, setPausedByUser] = useState(false);
   const [stopIndex, setStopIndex] = useState(0);
+  const [walkPhase, setWalkPhase] = useState<"walk" | "showcase">("walk");
   const [elapsedDisplay, setElapsedDisplay] = useState(0);
 
-  const stops = useMemo(
+  const walkthroughTimeline = useMemo(
+    () =>
+      buildWalkthroughTimeline({
+        rooms: project.rooms,
+        activeUnit: initialUnit,
+        unitLabels: project.unitLabels,
+        scope,
+        grid: navGrid,
+        portals: entrancePortals,
+      }),
+    [project.rooms, project.unitLabels, initialUnit, scope, navGrid, entrancePortals],
+  );
+
+  const slideshowStops = useMemo(
     () =>
       buildPresentationRoute({
         rooms: project.rooms,
@@ -74,20 +106,29 @@ export function CinemaOverlay({
     [project.rooms, project.unitLabels, initialUnit, scope],
   );
 
-  const totalDuration = useMemo(
-    () => computeRouteTotalDuration(stops, speed),
-    [stops, speed],
-  );
+  const stops =
+    tourStyle === "walkthrough" ? walkthroughTimeline.stops : slideshowStops;
+
+  const totalDuration = useMemo(() => {
+    if (tourStyle === "walkthrough") {
+      return walkthroughTimeline.totalDuration / speed;
+    }
+    return computeRouteTotalDuration(slideshowStops, speed);
+  }, [tourStyle, walkthroughTimeline.totalDuration, slideshowStops, speed]);
 
   const safeIndex = stops.length > 0 ? Math.min(stopIndex, stops.length - 1) : 0;
   const currentStop = stops[safeIndex] ?? null;
 
-  // Refs for 0-re-render 60fps animation updates
+  // Refs for zero-rerender 60fps animation updates
   const veilRef = useRef<HTMLDivElement | null>(null);
   const activeFillRef = useRef<HTMLDivElement | null>(null);
   const stopElapsedRef = useRef(0);
+  const timelineSecondsRef = useRef(0);
   const lastDisplaySecRef = useRef(-1);
-  const lastLoadedStopIdRef = useRef<string | null>(null);
+  const lastLoadedStopKeyRef = useRef<string | null>(null);
+  const lastEnsuredUnitRef = useRef<number | null>(null);
+  const lastStopIndexRef = useRef(0);
+  const lastPhaseRef = useRef<"walk" | "showcase">("walk");
   const reducedMotionRef = useRef(false);
 
   const onGoToStopRef = useRef(onGoToStop);
@@ -117,32 +158,67 @@ export function CinemaOverlay({
     return () => mq.removeEventListener("change", onChange);
   }, []);
 
+  const resetPlaybackTrack = useCallback((nextStyle: CinemaStyle, nextScope: DollhouseScope) => {
+    stopElapsedRef.current = 0;
+    timelineSecondsRef.current = 0;
+    lastDisplaySecRef.current = -1;
+    lastLoadedStopKeyRef.current = null;
+    lastEnsuredUnitRef.current = null;
+    lastStopIndexRef.current = 0;
+    lastPhaseRef.current = nextStyle === "walkthrough" ? "walk" : "showcase";
+    setStopIndex(0);
+    setWalkPhase(nextStyle === "walkthrough" ? "walk" : "showcase");
+    setElapsedDisplay(0);
+    setTourStyle(nextStyle);
+    setScope(nextScope);
+    if (activeFillRef.current) {
+      activeFillRef.current.style.transform = "scaleX(0)";
+    }
+  }, []);
+
   const jumpToStop = useCallback(
     (nextIndex: number) => {
       if (stops.length === 0) return;
       const wrapped = ((nextIndex % stops.length) + stops.length) % stops.length;
       stopElapsedRef.current = 0;
       lastDisplaySecRef.current = -1;
+      lastStopIndexRef.current = wrapped;
+      if (tourStyle === "walkthrough") {
+        const targetStart = walkthroughTimeline.stopStartTimes[wrapped] ?? 0;
+        timelineSecondsRef.current = targetStart;
+        const targetStop = walkthroughTimeline.stops[wrapped];
+        if (targetStop && lastEnsuredUnitRef.current !== targetStop.room.unit) {
+          lastEnsuredUnitRef.current = targetStop.room.unit;
+          onGoToStopRef.current(targetStop, { isWalkthrough: true });
+        }
+      }
       if (activeFillRef.current) {
         activeFillRef.current.style.transform = "scaleX(0)";
       }
       setStopIndex(wrapped);
     },
-    [stops.length],
+    [stops.length, tourStyle, walkthroughTimeline],
   );
 
-  // Trigger room load whenever the active stop changes
+  // Trigger room/unit loading cleanly without mid-apartment jumps in walkthrough mode
   useEffect(() => {
     if (!currentStop) return;
-    const stopKey = `${scope}:${currentStop.index}:${currentStop.room.id}`;
-    if (lastLoadedStopIdRef.current !== stopKey) {
-      lastLoadedStopIdRef.current = stopKey;
-      stopElapsedRef.current = 0;
-      onGoToStopRef.current(currentStop);
+    if (tourStyle === "walkthrough") {
+      if (lastEnsuredUnitRef.current !== currentStop.room.unit) {
+        lastEnsuredUnitRef.current = currentStop.room.unit;
+        onGoToStopRef.current(currentStop, { isWalkthrough: true });
+      }
+      return;
     }
-  }, [currentStop, scope]);
+    const stopKey = `stops:${scope}:${currentStop.index}:${currentStop.room.id}`;
+    if (lastLoadedStopKeyRef.current !== stopKey) {
+      lastLoadedStopKeyRef.current = stopKey;
+      stopElapsedRef.current = 0;
+      onGoToStopRef.current(currentStop, { isWalkthrough: false });
+    }
+  }, [currentStop, scope, tourStyle]);
 
-  // Compute cumulative elapsed seconds up to the start of currentStop
+  // Compute cumulative elapsed seconds up to the start of currentStop (used in "stops" mode)
   const elapsedBeforeCurrentStop = useMemo(() => {
     let sum = 0;
     for (let i = 0; i < safeIndex; i++) {
@@ -152,13 +228,15 @@ export function CinemaOverlay({
     return sum;
   }, [stops, safeIndex, speed]);
 
-  // Release camera override when paused or unmounted so the viewer stays responsive
+  // Release camera override when user drags to look freely or unmounts; freeze exact frame on button/Space pause
   useEffect(() => {
     if (!playing) {
       if (veilRef.current) veilRef.current.style.opacity = "0";
-      onApplyPoseRef.current(null, currentStop);
+      if (pausedByUser) {
+        onApplyPoseRef.current(null, currentStop);
+      }
     }
-  }, [playing, currentStop]);
+  }, [playing, pausedByUser, currentStop]);
 
   useEffect(() => {
     return () => {
@@ -166,7 +244,7 @@ export function CinemaOverlay({
     };
   }, []);
 
-  // Main silky presentation loop with adaptive pacing for software WebGL / low-end GPUs
+  // Main silky presentation loop (adaptive pacing via real frame timing, ZERO probe WebGL contexts)
   useEffect(() => {
     if (!playing || !currentStop) return;
 
@@ -175,27 +253,108 @@ export function CinemaOverlay({
     let cancelled = false;
     let lastTs = performance.now();
     let slowFrames = 0;
-    const stopDuration = Math.max(1.5, currentStop.dwellSeconds / speed);
 
-    const scheduleNext = (frameMs: number) => {
+    const isHeadlessSoftware =
+      typeof navigator !== "undefined" &&
+      (navigator.webdriver === true ||
+        /HeadlessChrome|SwiftShader/i.test(navigator.userAgent));
+
+    const scheduleNext = (frameMs: number, nextTick: (now: number) => void) => {
       if (cancelled) return;
-      if (frameMs > 52) slowFrames = Math.min(6, slowFrames + 1);
-      else if (frameMs < 28 && slowFrames > 0) slowFrames -= 1;
+      if (isHeadlessSoftware) {
+        timerId = window.setTimeout(() => {
+          if (!cancelled) rafId = requestAnimationFrame(nextTick);
+        }, 1000);
+        return;
+      }
+      if (frameMs > 55) slowFrames = Math.min(6, slowFrames + 1);
+      else if (frameMs < 30 && slowFrames > 0) slowFrames -= 1;
 
       if (slowFrames >= 2) {
         timerId = window.setTimeout(() => {
-          if (!cancelled) rafId = requestAnimationFrame(step);
-        }, 90);
+          if (!cancelled) rafId = requestAnimationFrame(nextTick);
+        }, 140);
       } else {
-        rafId = requestAnimationFrame(step);
+        rafId = requestAnimationFrame(nextTick);
       }
     };
 
-    const step = (now: number) => {
+    const emitWalkthroughPose = (timelineSec: number) => {
+      const sample = evaluateWalkthroughAtTime({
+        timeline: walkthroughTimeline,
+        timelineSeconds: timelineSec,
+        speed,
+        reducedMotion: reducedMotionRef.current,
+      });
+      if (!sample) return;
+
+      onApplyPoseRef.current(sample, sample.stop);
+
+      if (veilRef.current) {
+        veilRef.current.style.opacity = String(
+          Math.round(sample.veilAlpha * 0.56 * 1000) / 1000,
+        );
+      }
+      if (activeFillRef.current) {
+        activeFillRef.current.style.transform = `scaleX(${sample.stopProgress.toFixed(4)})`;
+      }
+
+      if (sample.stopIndex !== lastStopIndexRef.current) {
+        lastStopIndexRef.current = sample.stopIndex;
+        setStopIndex(sample.stopIndex);
+      }
+      if (sample.phase !== lastPhaseRef.current) {
+        lastPhaseRef.current = sample.phase;
+        setWalkPhase(sample.phase);
+      }
+
+      const wholeSec = Math.floor(timelineSec / speed);
+      if (wholeSec !== lastDisplaySecRef.current) {
+        lastDisplaySecRef.current = wholeSec;
+        setElapsedDisplay(wholeSec);
+      }
+    };
+
+    if (tourStyle === "walkthrough") {
+      const totalTimelineDur = Math.max(0.5, walkthroughTimeline.totalDuration);
+
+      const stepWalkthrough = (now: number) => {
+        if (cancelled) return;
+        const frameMs = Math.max(0, now - lastTs);
+        const maxDt = isHeadlessSoftware ? 1.15 : 0.14;
+        const dt = Math.min(maxDt, frameMs / 1000);
+        lastTs = now;
+
+        timelineSecondsRef.current += dt * speed;
+        if (timelineSecondsRef.current >= totalTimelineDur) {
+          timelineSecondsRef.current = 0;
+          lastStopIndexRef.current = 0;
+          setStopIndex(0);
+        }
+
+        emitWalkthroughPose(timelineSecondsRef.current);
+        scheduleNext(frameMs, stepWalkthrough);
+      };
+
+      // Emit opening pose immediately so camera starts smoothly outside the door with zero 1-frame snap
+      emitWalkthroughPose(timelineSecondsRef.current);
+      scheduleNext(0, stepWalkthrough);
+
+      return () => {
+        cancelled = true;
+        cancelAnimationFrame(rafId);
+        if (timerId) window.clearTimeout(timerId);
+      };
+    }
+
+    // Classic room-by-room presentation mode ("Oda Oda")
+    const stopDuration = Math.max(1.5, currentStop.dwellSeconds / speed);
+
+    const stepSlideshow = (now: number) => {
       if (cancelled) return;
       const frameMs = Math.max(0, now - lastTs);
-      // Clamp dt so tab switches or software WebGL frames never skip multiple stops
-      const dt = Math.min(0.14, frameMs / 1000);
+      const maxDt = isHeadlessSoftware ? 1.15 : 0.14;
+      const dt = Math.min(maxDt, frameMs / 1000);
       lastTs = now;
       stopElapsedRef.current += dt;
 
@@ -232,10 +391,9 @@ export function CinemaOverlay({
         setElapsedDisplay(wholeSec);
       }
 
-      scheduleNext(frameMs);
+      scheduleNext(frameMs, stepSlideshow);
     };
 
-    // Emit initial frame immediately so there's no 1-frame jump
     const initialPose = evaluateCinematicStopPose({
       stop: currentStop,
       elapsedSeconds: stopElapsedRef.current,
@@ -243,14 +401,23 @@ export function CinemaOverlay({
       reducedMotion: reducedMotionRef.current,
     });
     onApplyPoseRef.current(initialPose, currentStop);
-    rafId = requestAnimationFrame(step);
+    scheduleNext(0, stepSlideshow);
 
     return () => {
       cancelled = true;
       cancelAnimationFrame(rafId);
       if (timerId) window.clearTimeout(timerId);
     };
-  }, [playing, currentStop, speed, safeIndex, stops.length, elapsedBeforeCurrentStop]);
+  }, [
+    playing,
+    tourStyle,
+    walkthroughTimeline,
+    currentStop,
+    speed,
+    safeIndex,
+    stops.length,
+    elapsedBeforeCurrentStop,
+  ]);
 
   // Politely pause if user starts dragging directly on the underlying 3D canvas
   useEffect(() => {
@@ -329,6 +496,21 @@ export function CinemaOverlay({
     maximumFractionDigits: 1,
   })} m²`;
 
+  const isDoorIntro =
+    tourStyle === "walkthrough" &&
+    safeIndex === 0 &&
+    walkPhase === "walk" &&
+    walkthroughTimeline.startsOutsideDoor;
+
+  const isCorridorWalk =
+    tourStyle === "walkthrough" && walkPhase === "walk" && !isDoorIntro;
+
+  const activeCaption = isDoorIntro
+    ? "Kapı açılıyor — kesintisiz kamera ile daireye giriş yapılıyor"
+    : isCorridorWalk
+      ? `${currentStop.title} bölümüne geçiliyor`
+      : currentStop.caption;
+
   return createPortal(
     <>
       <div ref={veilRef} className={styles.veil} aria-hidden="true" />
@@ -340,6 +522,8 @@ export function CinemaOverlay({
         data-playing={playing ? "true" : "false"}
         data-stop-index={safeIndex}
         data-scope={scope}
+        data-style={tourStyle}
+        data-phase={tourStyle === "walkthrough" ? walkPhase : "showcase"}
       >
         {/* Minimal Top Bar */}
         <div className={styles.topBar}>
@@ -388,14 +572,20 @@ export function CinemaOverlay({
             <div className={styles.captionBlock}>
               <span className={styles.eyebrow} data-testid="cinema-stop-meta">
                 {currentStop.unitLabel} · {safeIndex + 1} / {stops.length}
+                {isDoorIntro && (
+                  <span className={styles.eyebrowAccent}> · Kapıdan Giriş</span>
+                )}
+                {isCorridorWalk && (
+                  <span className={styles.eyebrowAccent}> · Yürüyüş</span>
+                )}
               </span>
               <div className={styles.headlineRow}>
                 <h2 className={styles.roomTitle} data-testid="cinema-room-title">
-                  {currentStop.title}
+                  {isDoorIntro ? `${currentStop.unitLabel} Girişi` : currentStop.title}
                 </h2>
                 <span className={styles.roomArea}>{areaText}</span>
               </div>
-              <p className={styles.roomDesc}>{currentStop.caption}</p>
+              <p className={styles.roomDesc}>{activeCaption}</p>
             </div>
 
             <div className={styles.dock} data-cinema-ui="true">
@@ -410,7 +600,7 @@ export function CinemaOverlay({
                   const isCurrent = idx === safeIndex;
                   return (
                     <button
-                      key={`${scope}-${stop.room.id}-${idx}`}
+                      key={`${tourStyle}-${scope}-${stop.room.id}-${idx}`}
                       type="button"
                       role="tab"
                       aria-selected={isCurrent}
@@ -480,6 +670,42 @@ export function CinemaOverlay({
                 </div>
 
                 <div className={styles.controlsRight}>
+                  {/* Walkthrough vs Room-by-Room toggle */}
+                  <div
+                    className={styles.segGroup}
+                    role="group"
+                    aria-label="Çekim modu"
+                  >
+                    <button
+                      type="button"
+                      data-testid="cinema-style-walkthrough"
+                      className={`${styles.segBtn} ${
+                        tourStyle === "walkthrough" ? styles.segBtnActive : ""
+                      }`}
+                      onClick={() => {
+                        if (tourStyle === "walkthrough") return;
+                        resetPlaybackTrack("walkthrough", scope);
+                      }}
+                    >
+                      Kesintisiz
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="cinema-style-stops"
+                      className={`${styles.segBtn} ${
+                        tourStyle === "stops" ? styles.segBtnActive : ""
+                      }`}
+                      onClick={() => {
+                        if (tourStyle === "stops") return;
+                        resetPlaybackTrack("stops", scope);
+                      }}
+                    >
+                      Oda Oda
+                    </button>
+                  </div>
+
+                  <span className={styles.divider} aria-hidden="true" />
+
                   <div className={styles.segGroup} role="group" aria-label="Sunum hızı">
                     {SPEEDS.map((s) => (
                       <button
@@ -512,10 +738,7 @@ export function CinemaOverlay({
                           }`}
                           onClick={() => {
                             if (scope === "unit") return;
-                            setScope("unit");
-                            setStopIndex(0);
-                            stopElapsedRef.current = 0;
-                            lastLoadedStopIdRef.current = null;
+                            resetPlaybackTrack(tourStyle, "unit");
                           }}
                         >
                           Bu Daire
@@ -528,10 +751,7 @@ export function CinemaOverlay({
                           }`}
                           onClick={() => {
                             if (scope === "floor") return;
-                            setScope("floor");
-                            setStopIndex(0);
-                            stopElapsedRef.current = 0;
-                            lastLoadedStopIdRef.current = null;
+                            resetPlaybackTrack(tourStyle, "floor");
                           }}
                         >
                           Tüm Kat

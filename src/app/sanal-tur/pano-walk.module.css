@@ -1,0 +1,710 @@
+.root {
+  position: fixed;
+  inset: 0;
+  z-index: 64;
+  pointer-events: none;
+  font-family: var(--font-sans, "DM Sans", system-ui, sans-serif);
+  color: #f6f2eb;
+  user-select: none;
+  -webkit-user-select: none;
+  overflow: hidden;
+}
+
+.rootInline {
+  position: relative;
+  inset: auto;
+  width: 100%;
+  height: 100%;
+  z-index: 2;
+}
+
+/* Interactive 360° drag canvas surface */
+.stage {
+  position: absolute;
+  inset: 0;
+  pointer-events: auto;
+  cursor: grab;
+  touch-action: none;
+  background: transparent;
+}
+
+.stage:active {
+  cursor: grabbing;
+}
+
+.sphereHost {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: #141210;
+}
+
+.sphereHost canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* Subtle architectural optical vignette & warm tone wash (no backdrop-filter) */
+.opticalVeil {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  transition: opacity 0.35s ease;
+}
+
+.transitionVeil {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse at 50% 50%,
+    rgba(22, 19, 16, 0.32) 0%,
+    rgba(14, 12, 10, 0.72) 100%
+  );
+  opacity: 0;
+  transition: opacity 0.22s ease;
+  z-index: 4;
+}
+
+.transitionVeilActive {
+  opacity: 1;
+}
+
+/* Top subtle gradient scrim for editorial legibility */
+.topScrim {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 104px;
+  background: linear-gradient(
+    to bottom,
+    rgba(14, 12, 10, 0.62) 0%,
+    rgba(14, 12, 10, 0.2) 55%,
+    rgba(14, 12, 10, 0) 100%
+  );
+  pointer-events: none;
+  z-index: 5;
+}
+
+.bottomScrim {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 168px;
+  background: linear-gradient(
+    to top,
+    rgba(14, 12, 10, 0.78) 0%,
+    rgba(14, 12, 10, 0.32) 56%,
+    rgba(14, 12, 10, 0) 100%
+  );
+  pointer-events: none;
+  z-index: 5;
+}
+
+/* Floating 3D doorway hotspots (e.g. "Salon ↗") */
+.portalLayer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 6;
+  overflow: hidden;
+}
+
+.portalBtn {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 15px 9px 13px;
+  border-radius: 999px;
+  border: 1px solid rgba(236, 214, 174, 0.52);
+  background: rgba(20, 17, 14, 0.88);
+  color: #faf6ef;
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow:
+    0 10px 28px rgba(0, 0, 0, 0.42),
+    inset 0 1px 0 rgba(255, 248, 232, 0.14);
+  transition:
+    background-color 0.18s ease,
+    border-color 0.18s ease,
+    box-shadow 0.18s ease,
+    opacity 0.18s ease;
+  will-change: transform;
+}
+
+.portalBtn:hover,
+.portalBtn:focus-visible {
+  background: #f5efe5;
+  color: #181512;
+  border-color: #f5efe5;
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.5);
+  outline: none;
+}
+
+.portalDot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: #e2c185;
+  box-shadow: 0 0 0 3px rgba(226, 193, 133, 0.24);
+  flex-shrink: 0;
+}
+
+.portalBtn:hover .portalDot,
+.portalBtn:focus-visible .portalDot {
+  background: #9f7939;
+  box-shadow: 0 0 0 3px rgba(159, 121, 57, 0.22);
+}
+
+.portalArrow {
+  font-size: 13px;
+  font-weight: 600;
+  color: #e2c185;
+  line-height: 1;
+}
+
+.portalBtn:hover .portalArrow,
+.portalBtn:focus-visible .portalArrow {
+  color: #7c5c28;
+}
+
+/* Top bar container */
+.topRow {
+  position: absolute;
+  top: 18px;
+  left: 20px;
+  right: 20px;
+  z-index: 10;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  pointer-events: none;
+}
+
+.topLeft {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 8px;
+  pointer-events: auto;
+  max-width: calc(100vw - 320px);
+}
+
+.topRight {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 10px;
+  pointer-events: auto;
+}
+
+.backBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(18, 16, 14, 0.9);
+  color: #f6f2eb;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 0.16s ease, border-color 0.16s ease;
+}
+
+.backBtn:hover {
+  background: rgba(34, 30, 26, 0.96);
+  border-color: rgba(226, 193, 133, 0.5);
+}
+
+/* Render look segmented selector */
+.lookGroup {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 36px;
+  padding: 3px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(18, 16, 14, 0.9);
+}
+
+.lookBtn {
+  height: 28px;
+  padding: 0 11px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: rgba(246, 242, 235, 0.72);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+  transition: background-color 0.16s ease, color 0.16s ease;
+}
+
+.lookBtn:hover {
+  color: #ffffff;
+}
+
+.lookBtnActive {
+  background: #e2c185;
+  color: #191612;
+  font-weight: 600;
+}
+
+.lookBtnActive:hover {
+  color: #191612;
+}
+
+.iconPillBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 13px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(18, 16, 14, 0.9);
+  color: rgba(246, 242, 235, 0.88);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+}
+
+.iconPillBtn:hover {
+  background: rgba(34, 30, 26, 0.96);
+  border-color: rgba(226, 193, 133, 0.48);
+  color: #fff;
+}
+
+.iconPillBtnActive {
+  background: #f5efe5;
+  color: #191612;
+  border-color: #f5efe5;
+}
+
+/* Top-right Mimar Öner control strip: [Kat planı | + | − | Hizala] */
+.viewControlBar {
+  display: inline-flex;
+  align-items: center;
+  height: 36px;
+  padding: 3px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  background: rgba(18, 16, 14, 0.92);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.32);
+}
+
+.ctrlBtn {
+  height: 28px;
+  padding: 0 11px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: rgba(246, 242, 235, 0.86);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  white-space: nowrap;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.ctrlBtn:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: #ffffff;
+}
+
+.ctrlBtnActive {
+  background: rgba(226, 193, 133, 0.2);
+  color: #f3d7a0;
+}
+
+.ctrlSep {
+  width: 1px;
+  height: 15px;
+  background: rgba(255, 255, 255, 0.14);
+  margin: 0 2px;
+}
+
+/* Compact live Mini Kat Planı under top-right controls */
+.miniPlanCard {
+  width: 176px;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(20, 18, 15, 0.92);
+  padding: 10px 10px 8px;
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.42);
+}
+
+.miniPlanHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: rgba(246, 242, 235, 0.62);
+  margin-bottom: 6px;
+}
+
+.miniPlanAzimuth {
+  font-variant-numeric: tabular-nums;
+  color: #e2c185;
+}
+
+.miniPlanSvg {
+  display: block;
+  width: 100%;
+  height: 118px;
+  border-radius: 9px;
+  background: #171512;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.miniPlanFooter {
+  margin-top: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.miniPlanHint {
+  font-size: 10.5px;
+  color: rgba(246, 242, 235, 0.56);
+}
+
+.miniPlanExpandBtn {
+  border: none;
+  background: transparent;
+  color: #e2c185;
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 0;
+}
+
+.miniPlanExpandBtn:hover {
+  text-decoration: underline;
+}
+
+/* Room Render Photo Peek Modal/Card */
+.photoPeek {
+  position: absolute;
+  top: 66px;
+  left: 20px;
+  z-index: 12;
+  pointer-events: auto;
+  width: min(360px, calc(100vw - 40px));
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1px solid rgba(226, 193, 133, 0.42);
+  background: #161411;
+  box-shadow: 0 22px 48px rgba(0, 0, 0, 0.58);
+}
+
+.photoPeekImg {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  object-fit: cover;
+}
+
+.photoPeekMeta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  font-size: 12px;
+  color: #f6f2eb;
+}
+
+.photoPeekTag {
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #e2c185;
+  font-weight: 600;
+}
+
+.photoPeekClose {
+  border: none;
+  background: rgba(255, 255, 255, 0.08);
+  color: #f6f2eb;
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+/* Bottom editorial room title + quick-room chip strip */
+.bottomArea {
+  position: absolute;
+  left: 20px;
+  right: 20px;
+  bottom: 18px;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  pointer-events: none;
+}
+
+.roomEditorial {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.roomTitleBlock {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  text-shadow: 0 2px 16px rgba(0, 0, 0, 0.65);
+}
+
+.roomKicker {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgba(226, 193, 133, 0.92);
+}
+
+.roomTitleRow {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.roomTitle {
+  margin: 0;
+  font-family: var(--font-serif, "Instrument Serif", Georgia, serif);
+  font-size: clamp(28px, 3.2vw, 38px);
+  font-weight: 400;
+  line-height: 1.05;
+  letter-spacing: -0.01em;
+  color: #fbf8f2;
+}
+
+.roomArea {
+  font-size: 14px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: rgba(246, 242, 235, 0.8);
+}
+
+.dragHint {
+  font-size: 12px;
+  color: rgba(246, 242, 235, 0.68);
+  text-shadow: 0 1px 10px rgba(0, 0, 0, 0.65);
+  white-space: nowrap;
+}
+
+/* Quick-room pill strip along bottom */
+.roomStripWrap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  pointer-events: auto;
+}
+
+.roomStrip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  max-width: 100%;
+  padding: 4px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  background: rgba(18, 16, 14, 0.9);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.36);
+}
+
+.roomStrip::-webkit-scrollbar {
+  display: none;
+}
+
+.roomChip {
+  flex-shrink: 0;
+  height: 30px;
+  padding: 0 13px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: rgba(246, 242, 235, 0.78);
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.16s ease, color 0.16s ease;
+}
+
+.roomChip:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: #ffffff;
+}
+
+.roomChipActive {
+  background: #f5efe5;
+  color: #181512;
+  font-weight: 600;
+}
+
+.roomChipActive:hover {
+  background: #ffffff;
+  color: #181512;
+}
+
+@media (max-width: 768px) {
+  .topRow {
+    top: 12px;
+    left: 10px;
+    right: 10px;
+    gap: 6px;
+  }
+
+  .topLeft {
+    max-width: none;
+    flex: 0 1 auto;
+    min-width: 0;
+    gap: 6px;
+  }
+
+  .backBtn {
+    height: 34px;
+    padding: 0 11px;
+    font-size: 12px;
+    white-space: nowrap;
+  }
+
+  .iconPillBtn {
+    height: 34px;
+    padding: 0 10px;
+    font-size: 12px;
+    white-space: nowrap;
+  }
+
+  .lookGroup {
+    display: none;
+  }
+
+  .mobileLookBtn {
+    display: inline-flex;
+  }
+
+  .viewControlBar {
+    height: 34px;
+    flex-shrink: 0;
+  }
+
+  .ctrlBtn {
+    padding: 0 8px;
+    font-size: 11.5px;
+    white-space: nowrap;
+  }
+
+  .ctrlLabelHideMobile {
+    display: none;
+  }
+
+  .miniPlanCard {
+    width: 152px;
+  }
+
+  .bottomArea {
+    left: 12px;
+    right: 12px;
+    bottom: max(14px, env(safe-area-inset-bottom));
+    gap: 9px;
+  }
+
+  .dragHint {
+    display: none;
+  }
+
+  .roomChip {
+    height: 32px;
+    padding: 0 12px;
+    font-size: 12px;
+  }
+
+  .portalBtn {
+    padding: 8px 12px 8px 10px;
+    font-size: 12px;
+  }
+}
+
+@media (max-width: 640px) {
+  .backBtn {
+    width: 34px;
+    padding: 0;
+    justify-content: center;
+  }
+
+  .backBtn span {
+    display: none;
+  }
+
+  .iconPillBtn:not(.mobileLookBtn) {
+    width: 34px;
+    padding: 0;
+    justify-content: center;
+  }
+
+  .iconPillBtn:not(.mobileLookBtn) span {
+    display: none;
+  }
+
+  .mobileLookBtn {
+    padding: 0 10px;
+    gap: 5px;
+  }
+
+  .ctrlBtn {
+    padding: 0 8px;
+  }
+
+  .ctrlBtn span {
+    display: none;
+  }
+}
+
+@media (min-width: 769px) {
+  .mobileLookBtn {
+    display: none;
+  }
+}

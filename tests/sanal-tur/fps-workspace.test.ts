@@ -64,12 +64,17 @@ describe("Unified House Flipper FPS/FPV Workspace", () => {
       type: "toggle-compare",
     });
 
-    // V only cycles laser sub-tool when laser slot is active
-    assert.equal(resolveWorkspaceShortcut({ ...base, code: "KeyV" }), null);
+    // V cycles render look outside laser slot, and cycles laser sub-tool when laser slot is active
+    assert.deepEqual(resolveWorkspaceShortcut({ ...base, code: "KeyV" }), {
+      type: "cycle-render-look",
+    });
     assert.deepEqual(
       resolveWorkspaceShortcut({ ...base, activeSlot: "laser", code: "KeyV" }),
       { type: "cycle-laser-subtool" },
     );
+    assert.deepEqual(resolveWorkspaceShortcut({ ...base, code: "KeyG" }), {
+      type: "toggle-pano",
+    });
 
     // [ and ] only step 360° level height when level is active
     assert.equal(resolveWorkspaceShortcut({ ...base, code: "BracketRight" }), null);

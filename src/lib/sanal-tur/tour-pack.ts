@@ -99,6 +99,50 @@ export const TourPackGlbConfigSchema = z.object({
 
 export type TourPackGlbConfig = z.infer<typeof TourPackGlbConfigSchema>;
 
+export const TourPackPanoLinkSchema = z.object({
+  toRoomId: z.number().int().min(1).max(99999),
+  /** Horizontal direction in degrees (0 = north/+Y, 90 = east/+X, clockwise) */
+  yawDeg: z.number().finite(),
+  /** Vertical pitch in degrees (-45..45, default -4) */
+  pitchDeg: z.number().finite().min(-60).max(60).default(-4),
+  label: z.string().min(1).max(80).optional(),
+});
+
+export type TourPackPanoLink = z.infer<typeof TourPackPanoLinkSchema>;
+
+export const TourPackPanoRoomSchema = z.object({
+  roomId: z.number().int().min(1).max(99999),
+  /** Equirectangular 360° panorama image path (.webp / .jpg / .png) */
+  src: SafeAssetPathSchema,
+  /** Optional evening / night 360° panorama variant */
+  nightSrc: SafeAssetPathSchema.optional(),
+  /** Optional initial horizontal heading in degrees */
+  initialYawDeg: z.number().finite().optional(),
+  /** Explicit directional doorway hotspots to connected rooms */
+  links: z.array(TourPackPanoLinkSchema).default([]),
+});
+
+export type TourPackPanoRoom = z.infer<typeof TourPackPanoRoomSchema>;
+
+export const TourPackExteriorSchema = z.object({
+  /** 360° exterior turntable frames (ordered clockwise) or single hero image */
+  frames: z.array(SafeAssetPathSchema).min(1),
+  /** Optional still exterior gallery photos */
+  photos: z.array(SafeAssetPathSchema).default([]),
+  /** Optional unit badge text (e.g. "Zemin Kat · Daire 3") */
+  badgeLabel: z.string().min(1).max(80).optional(),
+});
+
+export type TourPackExterior = z.infer<typeof TourPackExteriorSchema>;
+
+export const TourPackPromoVideoSchema = z.object({
+  src: SafeAssetPathSchema,
+  poster: SafeAssetPathSchema.optional(),
+  title: z.string().min(1).max(120).optional(),
+});
+
+export type TourPackPromoVideo = z.infer<typeof TourPackPromoVideoSchema>;
+
 export const TourPackCapabilitiesSchema = z.object({
   personalLayouts: z.boolean().default(true),
   namedVersions: z.boolean().default(true),
@@ -125,7 +169,7 @@ export const TourPackSchema = z.object({
   schema: z.literal(TOUR_PACK_SCHEMA_VERSION),
   id: SafeSlugSchema,
   slug: SafeSlugSchema,
-  driver: z.enum(["selvi-kat-bin-v1", "glb-scene-v1"]),
+  driver: z.enum(["selvi-kat-bin-v1", "glb-scene-v1", "pano-360-v1"]),
   sceneVersion: z.string().min(1).max(64),
   title: z.string().min(1).max(100),
   floorLabel: z.string().min(1).max(60),
@@ -140,6 +184,9 @@ export const TourPackSchema = z.object({
   rooms: z.array(TourPackRoomSchema).min(1),
   plan: TourPackPlanSpecSchema,
   glb: TourPackGlbConfigSchema.optional(),
+  panoramas: z.array(TourPackPanoRoomSchema).optional(),
+  exterior: TourPackExteriorSchema.optional(),
+  promoVideo: TourPackPromoVideoSchema.optional(),
   capabilities: TourPackCapabilitiesSchema,
   integrity: TourPackIntegritySchema.optional(),
 });
@@ -237,6 +284,44 @@ export function validateTourPack(raw: unknown): TourPackValidationResult {
         path: "glb.nightSceneUrl",
         message: "glb.nightSceneUrl .glb veya .gltf uzantılı olmalıdır.",
       });
+    }
+  }
+
+  if (pack.driver === "pano-360-v1" && (!pack.panoramas || pack.panoramas.length === 0)) {
+    errors.push({
+      severity: "error",
+      path: "panoramas",
+      message: "pano-360-v1 sürücüsü için en az bir 360° oda panoraması zorunludur.",
+    });
+  }
+
+  if (pack.panoramas && pack.panoramas.length > 0) {
+    const seenPanoRooms = new Set<number>();
+    for (const pano of pack.panoramas) {
+      if (!seenRoomIds.has(pano.roomId)) {
+        errors.push({
+          severity: "error",
+          path: `panoramas.${pano.roomId}`,
+          message: `Panorama oda kimliği (${pano.roomId}) rooms listesinde bulunamadı.`,
+        });
+      }
+      if (seenPanoRooms.has(pano.roomId)) {
+        warnings.push({
+          severity: "warning",
+          path: `panoramas.${pano.roomId}`,
+          message: `Yinelenen panorama oda kimliği: ${pano.roomId}`,
+        });
+      }
+      seenPanoRooms.add(pano.roomId);
+      for (const link of pano.links) {
+        if (!seenRoomIds.has(link.toRoomId)) {
+          errors.push({
+            severity: "error",
+            path: `panoramas.${pano.roomId}.links.${link.toRoomId}`,
+            message: `Geçiş hedef oda kimliği (${link.toRoomId}) rooms listesinde bulunamadı.`,
+          });
+        }
+      }
     }
   }
 

@@ -23,8 +23,9 @@ Yeni bir projeyi `public/tours/<slug>/` klasörüne koyduğunuz anda:
 
 | Sürücü | Kullanım Alanı | Özellikler |
 | :--- | :--- | :--- |
-| `selvi-kat-bin-v1` | Mustafa Selvi yüksek hassasiyetli ikili kat sahnesi (`kat.bin`) | 1.168 eşya grubu, tam duvar/zemin çarpışma ve yapışma editörü, dolap/lazer araçları, WebRTC Canlı Tur |
-| `glb-scene-v1` | Blender, Revit/SketchUp → GLB veya yapay zekâ ile üretilmiş evrensel `.glb` / `.gltf` sahneler | `GLTFLoader` 3B yürüyüş (WASD + bakış), oda ışınlanma, Orijinal/Düzenle geçişi (`B`), tıklayıp seçme + yönlü 15 cm taşıma (`↑↓←→`) + ±90° döndürme (`Q`/`R`) + sıfırlama (`0`) + kaldırma (`Delete`) + kalıcı geri alma (`Ctrl+Z`), bulut ve sürüm senkronizasyonu, otomatik 3B yüzey metrajı, gündüz/gece ışığı, QR paylaşım |
+| `selvi-kat-bin-v1` | Mustafa Selvi yüksek hassasiyetli ikili kat sahnesi (`kat.bin`) | 1.168 eşya grubu, tam duvar/zemin çarpışma ve yapışma editörü, dolap/lazer araçları, **`360° Gez` (`G` / `?gorunum=pano`) + Mimari Render Görünümü (`V`)**, **Stüdyo 3B Maket (`O` / `?gorunum=maket`, Açık Stüdyo + oda odak)**, **Kesintisiz El Kamerası & Oda Oda Otomatik Tur (`P` / `?sunum=1`)**, WebRTC Canlı Tur |
+| `glb-scene-v1` | Blender, Revit/SketchUp → GLB veya yapay zekâ ile üretilmiş evrensel `.glb` / `.gltf` sahneler | `GLTFLoader` 3B yürüyüş (WASD + bakış), oda ışınlanma, Orijinal/Düzenle geçişi (`B`), tıklayıp seçme + yönlü 15 cm taşıma (`↑↓←→`) + ±90° döndürme (`Q`/`R`) + sıfırlama (`0`) + kaldırma (`Delete`) + kalıcı geri alma (`Ctrl+Z`), **`360° Gez` (`G`) + gerçek zamanlı Mimari Render tonlaması (`V`)**, **yerleşik 3B Kuşbakışı Maket (`O` / `?gorunum=maket`)**, **Kesintisiz & Oda Oda Otomatik Tur (`P` / `?sunum=1`)**, bulut ve sürüm senkronizasyonu, otomatik 3B yüzey metrajı, gündüz/gece ışığı, QR paylaşım |
+| `pano-360-v1` | D5 / Corona / V-Ray / Blender 360° equirectangular render panoramaları + 360° dış cephe sekansı + tanıtım filmi | `Dış Cephe` 360° sürüklenebilir döner cephe, `Daireyi Gez` (gerçek 360° küre + kapı geçiş okları + dönen görüş konili Mini Kat Planı + Mimari Render profilleri + oda şeridi), `Kat Planı` (`SahnePlanSvg`), `Tanıtım Filmi` ve QR/sosyal medya paylaşımı (`panoramas[]`, `exterior`, `promoVideo`) |
 
 ---
 

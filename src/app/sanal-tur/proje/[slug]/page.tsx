@@ -155,6 +155,8 @@ export default async function ProjePage({
         versionParam={pickQuery(query, "surum")}
         compareParam={pickQuery(query, "karsilastir")}
         lightingParam={lightingParam}
+        viewParam={pickQuery(query, "gorunum")}
+        cinemaParam={pickQuery(query, "sunum")}
       />
     </BelgeAccountProvider>
   );

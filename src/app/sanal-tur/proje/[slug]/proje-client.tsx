@@ -42,6 +42,7 @@ const LazyInterior = dynamic(
       projectTitle: string;
       projectFloor: string;
       publicShare?: PublicShareContext;
+      initialView?: "walk" | "dollhouse" | "cinema" | "pano";
     }) {
       const settings = readSahneSettings();
       const { lightingOverride, ...rest } = props;
@@ -76,6 +77,7 @@ const LazyGlbTourViewer = dynamic(
       lightingOverride?: "day" | "night";
       returnHref: string;
       publicShare?: PublicShareContext;
+      initialView?: "walk" | "dollhouse" | "cinema" | "pano";
     }) {
       const settings = readSahneSettings();
       const { lightingOverride, ...rest } = props;
@@ -98,6 +100,17 @@ const LazyGlbTourViewer = dynamic(
   },
 );
 
+const LazyPanoTourViewer = dynamic(
+  async () => {
+    const mod = await import("../../pano-tour-viewer");
+    return mod.PanoTourViewer;
+  },
+  {
+    ssr: false,
+    loading: SceneLoadingFallback,
+  },
+);
+
 export function ProjeClient({
   project,
   projects,
@@ -106,6 +119,8 @@ export function ProjeClient({
   versionParam,
   compareParam,
   lightingParam,
+  viewParam,
+  cinemaParam,
   publicShare,
 }: {
   project: TourProject;
@@ -115,6 +130,8 @@ export function ProjeClient({
   versionParam?: string;
   compareParam?: string;
   lightingParam?: string;
+  viewParam?: string;
+  cinemaParam?: string;
   publicShare?: PublicShareContext;
 }) {
   const normalizedMode: TourMode | null =
@@ -147,6 +164,25 @@ export function ProjeClient({
       ? "/sanal-tur?sekme=duzenlerim"
       : "/sanal-tur";
 
+  const initialView: "walk" | "dollhouse" | "cinema" | "pano" =
+    cinemaParam === "1" || viewParam === "sunum"
+      ? "cinema"
+      : viewParam === "maket" || viewParam === "dollhouse"
+        ? "dollhouse"
+        : viewParam === "pano" || viewParam === "360"
+          ? "pano"
+          : "walk";
+
+  if (project.driver === "pano-360-v1") {
+    return (
+      <LazyPanoTourViewer
+        project={project}
+        initialRoomId={initialRoomId}
+        backHref={returnHref}
+      />
+    );
+  }
+
   if (project.driver === "glb-scene-v1") {
     return (
       <LazyGlbTourViewer
@@ -157,6 +193,7 @@ export function ProjeClient({
         lightingOverride={parseLightingParam(lightingParam)}
         returnHref={returnHref}
         publicShare={publicShare}
+        initialView={initialView}
       />
     );
   }
@@ -176,6 +213,7 @@ export function ProjeClient({
         project.tourFloorLabel ?? project.floorLabel.toLocaleUpperCase("tr-TR")
       }
       publicShare={publicShare}
+      initialView={initialView}
     />
   );
 }

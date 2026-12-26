@@ -1459,18 +1459,18 @@
 
 .studio .actionFeatureBtn {
   border-radius: 999px;
-  padding: 0 12px;
-  gap: 6px;
-  font-size: 12.5px;
+  padding: 0 10px;
+  gap: 5px;
+  font-size: 12px;
   font-weight: 500;
   white-space: nowrap;
   min-width: auto;
 }
 
 .studio .actions > a {
-  padding: 0 12px;
+  padding: 0 10px;
   border-radius: 999px;
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 500;
   white-space: nowrap;
 }
@@ -1484,6 +1484,48 @@
   color: #f4d89f;
 }
 
+.studio .actionFeatureActive {
+  background: rgba(244, 216, 159, 0.22);
+  color: #fae6bc;
+}
+
+.renderLookVeil {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+  transition: opacity 0.28s ease;
+}
+
+@media (max-width: 1460px) and (min-width: 769px) {
+  .studio .header {
+    left: 18px;
+    right: 18px;
+  }
+  .studio .actions {
+    gap: 1px;
+    padding: 3px;
+  }
+  .studio .actions button,
+  .studio .actions a {
+    min-width: 34px;
+    min-height: 34px;
+  }
+  .studio .actions svg {
+    width: 16px;
+    height: 16px;
+  }
+  .studio .actionFeatureBtn {
+    padding: 0 7px;
+    gap: 4px;
+    font-size: 11px;
+  }
+  .studio .actions > a {
+    padding: 0 7px;
+    font-size: 11px;
+  }
+}
+
 .studio[data-dollhouse="true"] .header,
 .studio[data-dollhouse="true"] .modeBanner,
 .studio[data-dollhouse="true"] .moveZone,
@@ -1491,7 +1533,11 @@
 .studio[data-cinema="true"] .header,
 .studio[data-cinema="true"] .modeBanner,
 .studio[data-cinema="true"] .moveZone,
-.studio[data-cinema="true"] .fpsRoomBadge {
+.studio[data-cinema="true"] .fpsRoomBadge,
+.studio[data-pano="true"] .header,
+.studio[data-pano="true"] .modeBanner,
+.studio[data-pano="true"] .moveZone,
+.studio[data-pano="true"] .fpsRoomBadge {
   opacity: 0;
   visibility: hidden;
   pointer-events: none;

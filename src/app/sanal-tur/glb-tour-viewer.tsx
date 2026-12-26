@@ -13,6 +13,7 @@ import {
   Box,
   ChevronDown,
   CircleHelp,
+  Compass,
   Images,
   Layers,
   Minus,
@@ -23,6 +24,7 @@ import {
   RotateCcw,
   RotateCw,
   Share2,
+  Sparkles,
   Sun,
   Trash2,
   Undo2,
@@ -60,6 +62,12 @@ import {
 import { SahnePlanSvg } from "./sahne/plan-svg";
 import { TourShareModal } from "./share-modal";
 import { CinemaOverlay } from "./cinema-overlay";
+import { PanoWalkOverlay, type PanoCameraPose } from "./pano-walk-overlay";
+import {
+  nextRenderLookPreset,
+  RENDER_LOOK_PRESETS,
+  type RenderLookPreset,
+} from "@/lib/sanal-tur/pano-walk";
 import type { TourMode } from "./editor-bar";
 import {
   clamp,
@@ -184,7 +192,7 @@ export default function GlbTourViewer({
   initialShowHint?: boolean;
   returnHref?: string;
   publicShare?: PublicShareContext;
-  initialView?: "walk" | "dollhouse" | "cinema";
+  initialView?: "walk" | "dollhouse" | "cinema" | "pano";
 }) {
   const account = useBelgeAccountOptional();
   const ownerId = account?.user?.id;
@@ -223,8 +231,11 @@ export default function GlbTourViewer({
   );
   const [dollhouseShowWhisper, setDollhouseShowWhisper] = useState(true);
   const [cinemaOpen, setCinemaOpen] = useState(initialView === "cinema");
+  const [panoOpen, setPanoOpen] = useState(initialView === "pano");
+  const [renderLook, setRenderLook] = useState<RenderLookPreset>("render");
   const [cinemaScope, setCinemaScope] = useState<DollhouseScope>("unit");
   const [cinemaUnit, setCinemaUnit] = useState<number>(initialRoom.unit);
+  const panoPoseRef = useRef<PanoCameraPose | null>(null);
   const [galleryIdx, setGalleryIdx] = useState(0);
   const [showHint, setShowHint] = useState(initialShowHint);
   const [selectedPieceId, setSelectedPieceId] = useState<string | null>(null);
@@ -573,7 +584,9 @@ export default function GlbTourViewer({
     if (!refs) return;
     const dayExp = glbConfig?.dayExposure ?? 1.08;
     const nightExp = glbConfig?.nightExposure ?? 0.72;
-    refs.renderer.toneMappingExposure = night ? nightExp : dayExp;
+    const lookCfg = RENDER_LOOK_PRESETS[renderLook];
+    refs.renderer.toneMappingExposure =
+      (night ? nightExp : dayExp) * lookCfg.glbExposureMult;
     refs.scene.background = new THREE.Color(
       dollhouseOpenRef.current
         ? night
@@ -586,8 +599,8 @@ export default function GlbTourViewer({
     refs.ambient.intensity = night ? 0.35 : 0.75;
     refs.hemi.intensity = night ? 0.45 : 0.9;
     refs.sun.intensity = night ? 0.5 : 1.35;
-    refs.sun.color.setHex(night ? 0xffcf99 : 0xfff8ee);
-  }, [night, glbConfig?.dayExposure, glbConfig?.nightExposure]);
+    refs.sun.color.setHex(night ? 0xffcf99 : lookCfg.glbSunHex);
+  }, [night, renderLook, glbConfig?.dayExposure, glbConfig?.nightExposure]);
 
   // Synchronize GLB Dollhouse cutaway state (clipping planes, ceiling visibility, camera FOV & studio backdrop)
   useEffect(() => {
@@ -668,7 +681,9 @@ export default function GlbTourViewer({
 
   const openGlbDollhouse = useCallback(() => {
     cinemaPoseRef.current = null;
+    panoPoseRef.current = null;
     setCinemaOpen(false);
+    setPanoOpen(false);
     setPanel(null);
     setShareOpen(false);
     selectedPieceIdRef.current = null;
@@ -680,6 +695,8 @@ export default function GlbTourViewer({
 
   const openGlbCinema = useCallback(
     (scope: DollhouseScope = "unit", startUnit: number = roomRef.current.unit) => {
+      panoPoseRef.current = null;
+      setPanoOpen(false);
       setDollhouseOpen(false);
       setPanel(null);
       setShareOpen(false);
@@ -691,6 +708,41 @@ export default function GlbTourViewer({
       setCinemaOpen(true);
     },
     [],
+  );
+
+  const openGlbPano = useCallback(() => {
+    cinemaPoseRef.current = null;
+    setCinemaOpen(false);
+    setDollhouseOpen(false);
+    setPanel(null);
+    setShareOpen(false);
+    selectedPieceIdRef.current = null;
+    setSelectedPieceId(null);
+    setSelectedLabel(null);
+    setPanoOpen(true);
+  }, []);
+
+  const handleGlbPanoApplyCamera = useCallback((pose: PanoCameraPose | null) => {
+    panoPoseRef.current = pose;
+    const cam = cameraRef.current;
+    if (!pose && cam && Math.abs(cam.fov - 62) > 0.1) {
+      cam.fov = 62;
+      cam.updateProjectionMatrix();
+    }
+  }, []);
+
+  const handleGlbPanoClose = useCallback(
+    (finalRoom: CatalogRoom) => {
+      panoPoseRef.current = null;
+      setPanoOpen(false);
+      const cam = cameraRef.current;
+      if (cam) {
+        cam.fov = 62;
+        cam.updateProjectionMatrix();
+      }
+      teleportToRoom(finalRoom);
+    },
+    [teleportToRoom],
   );
 
   const handleGlbCinemaGoToStop = useCallback(
@@ -1169,6 +1221,22 @@ export default function GlbTourViewer({
         camera.rotation.y = pose.yaw;
         camera.rotation.x = pose.pitch;
         camera.rotation.z = 0;
+      } else if (panoPoseRef.current) {
+        const pose = panoPoseRef.current;
+        const [wx, wy, wz] = roomToWorldPosition(
+          { x: pose.x, y: pose.y, eye: pose.z },
+          pose.z,
+          upAxis,
+        );
+        camera.position.set(wx, wy, wz);
+        camera.rotation.order = "YXZ";
+        camera.rotation.y = pose.yaw;
+        camera.rotation.x = pose.pitch;
+        camera.rotation.z = 0;
+        if (Math.abs(camera.fov - pose.fovDeg) > 0.05) {
+          camera.fov = pose.fovDeg;
+          camera.updateProjectionMatrix();
+        }
       } else {
         const keys = keysRef.current;
         const speed =
@@ -1238,6 +1306,7 @@ export default function GlbTourViewer({
   }, [project.slug, glbConfig?.sceneUrl]);
 
   const activeSlide = project.gallery[galleryIdx] ?? project.gallery[0];
+  const activeRenderLook = RENDER_LOOK_PRESETS[renderLook];
   const portalTarget = typeof document !== "undefined" ? document.body : null;
 
   return (
@@ -1249,13 +1318,27 @@ export default function GlbTourViewer({
       data-pieces={movableCount}
       data-dollhouse={dollhouseOpen}
       data-cinema={cinemaOpen}
+      data-pano={panoOpen}
+      data-render-look={renderLook}
     >
       <canvas
         ref={canvasRef}
         className={styles.view}
         aria-label={`${project.title} 3B sanal tur sahnesi`}
         tabIndex={0}
+        style={
+          activeRenderLook.canvasFilter !== "none"
+            ? { filter: activeRenderLook.canvasFilter }
+            : undefined
+        }
       />
+      {!panoOpen && !dollhouseOpen && activeRenderLook.vignetteOpacity > 0 && (
+        <div
+          className={styles.renderLookVeil}
+          style={{ background: activeRenderLook.toneOverlay }}
+          aria-hidden="true"
+        />
+      )}
 
       {(busy || error) && (
         <div className={styles.cover}>
@@ -1326,6 +1409,18 @@ export default function GlbTourViewer({
           <button
             type="button"
             className={`${styles.actionFeatureBtn} ${styles.actionFeatureHighlight}`}
+            aria-label="360° Oda Gezintisi (G)"
+            title="360° Oda Gezintisi (G)"
+            data-testid="tour-pano-btn"
+            disabled={busy || !!error}
+            onClick={openGlbPano}
+          >
+            <Compass size={16} />
+            <span className={styles.actionFeatureLabel}>360° Gez</span>
+          </button>
+          <button
+            type="button"
+            className={styles.actionFeatureBtn}
             aria-label="3B Kuşbakışı Maket (O)"
             title="3B Kuşbakışı Maket (O)"
             data-testid="tour-dollhouse-btn"
@@ -1346,6 +1441,17 @@ export default function GlbTourViewer({
           >
             <Play size={16} />
             <span className={styles.actionFeatureLabel}>Otomatik Tur</span>
+          </button>
+          <button
+            type="button"
+            className={renderLook !== "original" ? styles.actionFeatureActive : undefined}
+            aria-label={`Görünüm: ${activeRenderLook.label} (V)`}
+            title={`Görünüm: ${activeRenderLook.label} (V)`}
+            data-testid="tour-render-look-btn"
+            disabled={busy || !!error}
+            onClick={() => setRenderLook((prev) => nextRenderLookPreset(prev))}
+          >
+            <Sparkles size={16} />
           </button>
           {canToggleEdit && (
             <button
@@ -2120,6 +2226,26 @@ export default function GlbTourViewer({
           onApplyPose={handleGlbCinemaApplyPose}
           onOpenDollhouse={openGlbDollhouse}
           onClose={handleGlbCinemaClose}
+        />
+      )}
+
+      {panoOpen && !busy && !error && (
+        <PanoWalkOverlay
+          project={project}
+          currentRoom={room}
+          renderLook={renderLook}
+          onChangeRenderLook={setRenderLook}
+          night={night}
+          onToggleNight={() => setNight((n) => !n)}
+          onSelectRoom={(nextRoom) => teleportToRoom(nextRoom)}
+          onApplyCamera={handleGlbPanoApplyCamera}
+          onOpenFullPlan={() => {
+            panoPoseRef.current = null;
+            setPanoOpen(false);
+            setPlanUnit(room.unit);
+            setPanel("plan");
+          }}
+          onClose={handleGlbPanoClose}
         />
       )}
 

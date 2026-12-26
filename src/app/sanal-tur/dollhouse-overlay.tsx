@@ -4,11 +4,15 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   ArrowLeft,
+  ArrowUpRight,
+  Contrast,
   Minus,
   Moon,
+  Pause,
   Play,
   Plus,
   RotateCcw,
+  RotateCw,
   Sun,
 } from "lucide-react";
 import {
@@ -24,10 +28,12 @@ import {
   type DollhousePreset,
   type DollhouseScope,
 } from "@/lib/sanal-tur/dollhouse-cinema";
+import { orderUnitRoomsForStrip } from "@/lib/sanal-tur/pano-walk";
 import {
   createDollhouseEngine,
   type DollhouseEngineHandle,
   type DollhousePinProjection,
+  type DollhouseStudioTheme,
 } from "./dollhouse-engine";
 import styles from "./dollhouse.module.css";
 
@@ -51,16 +57,21 @@ export function DollhouseOverlay({
   const hasMultipleUnits = project.units.length > 1;
   const [scope, setScope] = useState<DollhouseScope>("unit");
   const [focusedUnit, setFocusedUnit] = useState<number>(currentRoom.unit);
+  const [focusedRoomId, setFocusedRoomId] = useState<number | null>(null);
   const [preset, setPreset] = useState<DollhousePreset>("isometric");
+  const [studioTheme, setStudioTheme] = useState<DollhouseStudioTheme>("dark");
+  const [autoRotate, setAutoRotate] = useState(false);
   const [cutHeight, setCutHeight] = useState<number>(
     DOLLHOUSE_DEFAULT_CUT_HEIGHT,
   );
   const [loadingZones, setLoadingZones] = useState(false);
+  const [loadedZoneCount, setLoadedZoneCount] = useState(0);
   const [showWhisper, setShowWhisper] = useState(true);
 
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const canvasHostRef = useRef<HTMLDivElement | null>(null);
   const engineRef = useRef<DollhouseEngineHandle | null>(null);
   const pinElsRef = useRef<Map<string, HTMLButtonElement>>(new Map());
+  const azimuthRef = useRef<HTMLSpanElement | null>(null);
   const onEnterRoomRef = useRef(onEnterRoom);
 
   useEffect(() => {
@@ -74,9 +85,13 @@ export function DollhouseOverlay({
 
   const visibleRooms = useMemo(() => {
     if (scope === "floor") return [];
-    const list = project.rooms.filter((r) => r.unit === focusedUnit);
-    return list.length > 0 ? list : project.rooms;
+    return orderUnitRoomsForStrip(project.rooms, focusedUnit);
   }, [project.rooms, scope, focusedUnit]);
+
+  const focusedRoom = useMemo(() => {
+    if (focusedRoomId == null) return null;
+    return visibleRooms.find((r) => r.id === focusedRoomId) ?? null;
+  }, [visibleRooms, focusedRoomId]);
 
   const handleSelectRoom = (room: CatalogRoom) => {
     const engine = engineRef.current;
@@ -89,15 +104,27 @@ export function DollhouseOverlay({
     });
   };
 
+  const handleFocusRoom = (room: CatalogRoom | null) => {
+    setShowWhisper(false);
+    setFocusedRoomId(room ? room.id : null);
+    engineRef.current?.focusRoom(room);
+  };
+
   const handleSelectUnit = (unit: number) => {
     setFocusedUnit(unit);
+    setFocusedRoomId(null);
     setScope("unit");
     engineRef.current?.setScope("unit", unit);
   };
 
   useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
+    const host = canvasHostRef.current;
+    if (!host) return;
+
+    const canvas = document.createElement("canvas");
+    canvas.className = styles.canvas;
+    canvas.setAttribute("aria-label", "3B Kuşbakışı Maket sahnesi");
+    host.replaceChildren(canvas);
 
     const handlePins = (projections: DollhousePinProjection[]) => {
       for (const p of projections) {
@@ -122,6 +149,7 @@ export function DollhouseOverlay({
       initialUnit: currentRoom.unit,
       currentRoomId: currentRoom.id,
       initialScope: "unit",
+      initialStudioTheme: "dark",
       night,
       onPinPositions: handlePins,
       onFloorClickRoom: (room) => {
@@ -129,17 +157,26 @@ export function DollhouseOverlay({
       },
       onFloorClickUnit: (unit) => {
         setFocusedUnit(unit);
+        setFocusedRoomId(null);
         setScope("unit");
         engine.setScope("unit", unit);
       },
       onInteract: () => setShowWhisper(false),
+      onAzimuthChange: (degStr) => {
+        if (azimuthRef.current) {
+          azimuthRef.current.textContent = degStr;
+        }
+      },
+      onAutoRotateChange: setAutoRotate,
       onLoadUnitsState: setLoadingZones,
+      onZoneCount: setLoadedZoneCount,
     });
 
     engineRef.current = engine;
     return () => {
       engine.dispose();
       engineRef.current = null;
+      canvas.remove();
     };
     // Mount once per dollhouse open; dynamic props update via methods below
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -168,6 +205,8 @@ export function DollhouseOverlay({
       ? `${project.floorLabel} · Tüm Kat`
       : unitDisplayName(focusedUnit, project.unitLabels);
 
+  const effectiveStudio = night ? "dark" : studioTheme;
+
   return createPortal(
     <div
       className={styles.backdrop}
@@ -177,12 +216,10 @@ export function DollhouseOverlay({
       data-testid="dollhouse-overlay"
       data-scope={scope}
       data-preset={preset}
+      data-studio={effectiveStudio}
+      data-zones={loadedZoneCount}
     >
-      <canvas
-        ref={canvasRef}
-        className={styles.canvas}
-        aria-label="3B Kuşbakışı Maket sahnesi"
-      />
+      <div ref={canvasHostRef} className={styles.canvas} />
 
       {/* Interactive 3D-projected room / unit labels */}
       <div className={styles.pinLayer}>
@@ -223,7 +260,9 @@ export function DollhouseOverlay({
                   else pinElsRef.current.delete(k);
                 }}
                 className={`${styles.pinBtn} ${
-                  r.id === currentRoom.id ? styles.pinCurrent : ""
+                  r.id === (focusedRoomId ?? currentRoom.id)
+                    ? styles.pinCurrent
+                    : ""
                 }`}
                 style={{ opacity: 0 }}
                 onClick={() => handleSelectRoom(r)}
@@ -267,6 +306,40 @@ export function DollhouseOverlay({
               Kat yükleniyor…
             </span>
           )}
+          <span
+            ref={azimuthRef}
+            className={styles.azimuthBadge}
+            data-testid="dollhouse-azimuth"
+            title="Maket bakış açısı"
+          >
+            321°
+          </span>
+          <button
+            type="button"
+            className={`${styles.studioBtn} ${autoRotate ? styles.studioBtnActive : ""}`}
+            data-testid="dollhouse-autorotate-btn"
+            onClick={() => engineRef.current?.setAutoRotate(!autoRotate)}
+            title={autoRotate ? "Döndürmeyi durdur" : "360° yavaş döndür"}
+          >
+            {autoRotate ? <Pause size={14} /> : <RotateCw size={14} />}
+            <span>{autoRotate ? "Durdur" : "Döndür"}</span>
+          </button>
+          {!night && (
+            <button
+              type="button"
+              className={`${styles.studioBtn} ${studioTheme === "light" ? styles.studioBtnActive : ""}`}
+              data-testid="dollhouse-studio-toggle"
+              onClick={() => {
+                const next = studioTheme === "dark" ? "light" : "dark";
+                setStudioTheme(next);
+                engineRef.current?.setStudioTheme(next);
+              }}
+              title="Açık mimari stüdyo / Koyu stüdyo"
+            >
+              <Contrast size={14} />
+              <span>{studioTheme === "light" ? "Koyu Zemin" : "Açık Stüdyo"}</span>
+            </button>
+          )}
           <button
             type="button"
             className={styles.iconBtn}
@@ -283,12 +356,61 @@ export function DollhouseOverlay({
         <div className={styles.whisper} aria-hidden="true">
           {scope === "floor"
             ? "Döndürmek için sürükleyin · Yakınlaşmak için bir daire seçin"
-            : "Döndürmek için sürükleyin · İçine girmek için bir odaya tıklayın"}
+            : "Döndürmek için sürükleyin · Aşağıdan bir odaya odaklanın veya içine girin"}
         </div>
       )}
 
-      {/* Unified Compact Bottom Dock */}
+      {/* Unified Compact Bottom Dock + Per-Room Focus Strip */}
       <div className={styles.dockWrap}>
+        {scope === "unit" && visibleRooms.length > 1 && (
+          <div className={styles.roomFocusRow} data-testid="dollhouse-room-strip">
+            <div className={styles.roomFocusStrip} role="tablist" aria-label="Oda oda odaklan">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={focusedRoomId === null}
+                className={`${styles.roomFocusChip} ${
+                  focusedRoomId === null ? styles.roomFocusChipActive : ""
+                }`}
+                data-testid="dollhouse-focus-all"
+                onClick={() => handleFocusRoom(null)}
+              >
+                Daire
+              </button>
+              {visibleRooms.map((r) => {
+                const isFocused = focusedRoomId === r.id;
+                return (
+                  <button
+                    key={`focus-${r.id}`}
+                    type="button"
+                    role="tab"
+                    aria-selected={isFocused}
+                    className={`${styles.roomFocusChip} ${
+                      isFocused ? styles.roomFocusChipActive : ""
+                    }`}
+                    data-testid={`dollhouse-focus-room-${r.id}`}
+                    onClick={() => handleFocusRoom(r)}
+                  >
+                    {r.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            {focusedRoom && (
+              <button
+                type="button"
+                className={styles.enterRoomCta}
+                data-testid="dollhouse-enter-focused-btn"
+                onClick={() => handleSelectRoom(focusedRoom)}
+              >
+                <span>{focusedRoom.label} İçine Gir</span>
+                <ArrowUpRight size={14} />
+              </button>
+            )}
+          </div>
+        )}
+
         <div className={styles.dock}>
           {hasMultipleUnits && (
             <>
@@ -301,6 +423,7 @@ export function DollhouseOverlay({
                   }`}
                   onClick={() => {
                     setScope("unit");
+                    setFocusedRoomId(null);
                     engineRef.current?.setScope("unit", focusedUnit);
                   }}
                 >
@@ -314,6 +437,7 @@ export function DollhouseOverlay({
                   }`}
                   onClick={() => {
                     setScope("floor");
+                    setFocusedRoomId(null);
                     engineRef.current?.setScope("floor", focusedUnit);
                   }}
                 >
@@ -333,6 +457,7 @@ export function DollhouseOverlay({
               }`}
               onClick={() => {
                 setPreset("isometric");
+                setFocusedRoomId(null);
                 engineRef.current?.setPreset("isometric");
               }}
             >
@@ -346,6 +471,7 @@ export function DollhouseOverlay({
               }`}
               onClick={() => {
                 setPreset("top");
+                setFocusedRoomId(null);
                 engineRef.current?.setPreset("top");
               }}
             >
@@ -359,6 +485,7 @@ export function DollhouseOverlay({
               }`}
               onClick={() => {
                 setPreset("showcase");
+                setFocusedRoomId(null);
                 engineRef.current?.setPreset("showcase");
               }}
             >
@@ -417,7 +544,10 @@ export function DollhouseOverlay({
               className={styles.iconBtn}
               aria-label="Açıyı sıfırla"
               title="Açıyı sıfırla"
-              onClick={() => engineRef.current?.resetView()}
+              onClick={() => {
+                setFocusedRoomId(null);
+                engineRef.current?.resetView();
+              }}
             >
               <RotateCcw size={15} />
             </button>
@@ -440,3 +570,4 @@ export function DollhouseOverlay({
     portalTarget,
   );
 }
+

@@ -8,11 +8,13 @@ import {
   Box,
   ChevronDown,
   CircleHelp,
+  Compass,
   Expand,
   Images,
   Moon,
   Play,
   Share2,
+  Sparkles,
   Sun,
   X,
 } from "lucide-react";
@@ -44,11 +46,22 @@ import { MetrajPanel } from "./metraj-panel";
 import { TourShareModal } from "./share-modal";
 import { DollhouseOverlay } from "./dollhouse-overlay";
 import { CinemaOverlay } from "./cinema-overlay";
+import { PanoWalkOverlay, type PanoCameraPose } from "./pano-walk-overlay";
 import type {
   CinemaPoseSample,
   CinemaStop,
   DollhouseScope,
 } from "@/lib/sanal-tur/dollhouse-cinema";
+import {
+  SELVI_ENTRANCE_PORTALS,
+  type WalkNavGrid,
+} from "@/lib/sanal-tur/walkthrough-path";
+import {
+  nextRenderLookPreset,
+  RENDER_LOOK_PRESETS,
+  type NavGridLike,
+  type RenderLookPreset,
+} from "@/lib/sanal-tur/pano-walk";
 import type { PublicShareContext } from "@/lib/sanal-tur/share";
 import type { CabinetBridge } from "@/lib/sanal-tur/cabinet-bridge";
 import styles from "./tour.module.css";
@@ -190,7 +203,7 @@ export default function Interior({
   projectTitle?: string;
   projectFloor?: string;
   publicShare?: PublicShareContext;
-  initialView?: "walk" | "dollhouse" | "cinema";
+  initialView?: "walk" | "dollhouse" | "cinema" | "pano";
 }) {
   const first = useMemo(
     () =>
@@ -227,9 +240,13 @@ export default function Interior({
     initialView === "dollhouse",
   );
   const [cinemaOpen, setCinemaOpen] = useState(initialView === "cinema");
+  const [panoOpen, setPanoOpen] = useState(initialView === "pano");
+  const [renderLook, setRenderLook] = useState<RenderLookPreset>("render");
   const [cinemaScope, setCinemaScope] = useState<DollhouseScope>("unit");
   const [cinemaUnit, setCinemaUnit] = useState<number>(first.unit);
   const cinemaPoseRef = useRef<CinemaPoseSample | null>(null);
+  const panoPoseRef = useRef<PanoCameraPose | null>(null);
+  const baseFovRef = useRef<number | null>(null);
   const [catalogOpen, setCatalogOpen] = useState(false);
   const [mobileSheetOpen, setMobileSheetOpen] = useState(false);
   const [catalogToggleSeq, setCatalogToggleSeq] = useState(0);
@@ -347,11 +364,40 @@ export default function Interior({
     };
   }, [app]);
 
-  // Non-invasive cinematic camera pose override via scene.onBeforeRender (zero edits to protected tour.ts)
+  // Non-invasive cinematic camera & 3D entrance door auto-open via scene.onBeforeRender (zero edits to protected tour.ts)
   useEffect(() => {
     if (!app) return;
     const { camera: tourCamera, scene } = app.projection();
     const prevOnBeforeRender = scene.onBeforeRender;
+
+    // Locate the 6 Selvi entrance door pivots once from scene.children (exact hinge coords from tour.ts)
+    const doorPivots = SELVI_ENTRANCE_PORTALS.map((portal) => {
+      const hingeX = portal.x - portal.dy * 0.45;
+      const hingeY = portal.y + portal.dx * 0.45;
+      const pivot = scene.children.find(
+        (child) =>
+          child.type === "Group" &&
+          Math.abs(child.position.x - hingeX) < 0.03 &&
+          Math.abs(child.position.y - hingeY) < 0.03 &&
+          Math.abs(child.position.z) < 0.03,
+      );
+      return pivot
+        ? {
+            pivot,
+            x: portal.x,
+            y: portal.y,
+            angle: Math.atan2(-portal.dx, portal.dy),
+          }
+        : null;
+    }).filter((entry): entry is NonNullable<typeof entry> => entry !== null);
+
+    const smoothstepRange = (x: number, min: number, max: number) => {
+      if (x <= min) return 0;
+      if (x >= max) return 1;
+      const t = (x - min) / (max - min);
+      return t * t * (3 - 2 * t);
+    };
+
     scene.onBeforeRender = function (
       renderer,
       sc,
@@ -372,6 +418,7 @@ export default function Interior({
         );
       }
       const pose = cinemaPoseRef.current;
+      const panoPose = panoPoseRef.current;
       if (pose && cam === tourCamera) {
         cam.position.set(pose.x, pose.y, pose.z);
         cam.lookAt(
@@ -381,6 +428,45 @@ export default function Interior({
         );
         cam.updateMatrixWorld(true);
         cam.matrixWorldInverse.copy(cam.matrixWorld).invert();
+
+        // Physically swing the 3D apartment entrance door open as the handheld camera walks up to it!
+        for (const door of doorPivots) {
+          const distance = Math.hypot(door.x - pose.x, door.y - pose.y);
+          door.pivot.rotation.z =
+            door.angle +
+            Math.PI * 0.5 * (1 - smoothstepRange(distance, 0.78, 1.56));
+          door.pivot.updateMatrixWorld(true);
+        }
+      } else if (panoPose && cam === tourCamera) {
+        const persp = cam as unknown as {
+          fov?: number;
+          updateProjectionMatrix?: () => void;
+        };
+        if (typeof persp.fov === "number" && typeof persp.updateProjectionMatrix === "function") {
+          if (baseFovRef.current === null) baseFovRef.current = persp.fov;
+          if (Math.abs(persp.fov - panoPose.fovDeg) > 0.05) {
+            persp.fov = panoPose.fovDeg;
+            persp.updateProjectionMatrix();
+          }
+        }
+        cam.position.set(panoPose.x, panoPose.y, panoPose.z);
+        cam.lookAt(
+          panoPose.x + Math.sin(panoPose.yaw),
+          panoPose.y + Math.cos(panoPose.yaw),
+          panoPose.z + Math.tan(panoPose.pitch),
+        );
+        cam.updateMatrixWorld(true);
+        cam.matrixWorldInverse.copy(cam.matrixWorld).invert();
+      } else if (baseFovRef.current !== null && cam === tourCamera) {
+        const persp = cam as unknown as {
+          fov?: number;
+          updateProjectionMatrix?: () => void;
+        };
+        if (typeof persp.fov === "number" && typeof persp.updateProjectionMatrix === "function") {
+          persp.fov = baseFovRef.current;
+          persp.updateProjectionMatrix();
+        }
+        baseFovRef.current = null;
       }
     };
     return () => {
@@ -487,17 +573,19 @@ export default function Interior({
           ? "dollhouse"
           : cinemaOpen
             ? "cinema"
-            : panel === "plan"
-              ? "plan"
-              : panel === "help"
-                ? "help"
-                : panel === "gallery"
-                  ? "gallery"
-                  : metrajOpen
-                    ? "metraj"
-                    : catalogOpen
-                      ? "catalog"
-                      : "none";
+            : panoOpen
+              ? "pano"
+              : panel === "plan"
+                ? "plan"
+                : panel === "help"
+                  ? "help"
+                  : panel === "gallery"
+                    ? "gallery"
+                    : metrajOpen
+                      ? "metraj"
+                      : catalogOpen
+                        ? "catalog"
+                        : "none";
 
       const allowTabCloseCatalog =
         overlay === "catalog" && event.code === "Tab";
@@ -618,7 +706,9 @@ export default function Interior({
             if (document.pointerLockElement) document.exitPointerLock();
             if (tour.current?.editor.carrying) tour.current.editor.clear();
             cinemaPoseRef.current = null;
+            panoPoseRef.current = null;
             setCinemaOpen(false);
+            setPanoOpen(false);
             setPanel(null);
             setMetrajOpen(false);
             setShareOpen(false);
@@ -634,6 +724,8 @@ export default function Interior({
           } else {
             if (document.pointerLockElement) document.exitPointerLock();
             if (tour.current?.editor.carrying) tour.current.editor.clear();
+            panoPoseRef.current = null;
+            setPanoOpen(false);
             setDollhouseOpen(false);
             setPanel(null);
             setMetrajOpen(false);
@@ -642,6 +734,29 @@ export default function Interior({
             setCinemaUnit(room.unit);
             setCinemaOpen(true);
           }
+          break;
+        }
+        case "toggle-pano": {
+          if (panoOpen) {
+            panoPoseRef.current = null;
+            setPanoOpen(false);
+            tour.current?.redraw();
+          } else {
+            if (document.pointerLockElement) document.exitPointerLock();
+            if (tour.current?.editor.carrying) tour.current.editor.clear();
+            cinemaPoseRef.current = null;
+            setCinemaOpen(false);
+            setDollhouseOpen(false);
+            setPanel(null);
+            setMetrajOpen(false);
+            setShareOpen(false);
+            setPanoOpen(true);
+          }
+          break;
+        }
+        case "cycle-render-look": {
+          setRenderLook((prev) => nextRenderLookPreset(prev));
+          playFpsSound("tool");
           break;
         }
       }
@@ -655,6 +770,7 @@ export default function Interior({
     shareOpen,
     dollhouseOpen,
     cinemaOpen,
+    panoOpen,
     catalogOpen,
     busy,
     failed,
@@ -779,10 +895,11 @@ export default function Interior({
       shareOpen ||
       catalogOpen ||
       dollhouseOpen ||
-      cinemaOpen
+      cinemaOpen ||
+      panoOpen
     )
       releaseStick();
-  }, [panel, busy, metrajOpen, shareOpen, catalogOpen, dollhouseOpen, cinemaOpen]);
+  }, [panel, busy, metrajOpen, shareOpen, catalogOpen, dollhouseOpen, cinemaOpen, panoOpen]);
   function startStick(e: PointerEvent<HTMLDivElement>) {
     if (origin.current || !pad.current || e.button !== 0) return;
     e.preventDefault();
@@ -848,7 +965,9 @@ export default function Interior({
     if (document.pointerLockElement) document.exitPointerLock();
     if (tour.current?.editor.carrying) tour.current.editor.clear();
     cinemaPoseRef.current = null;
+    panoPoseRef.current = null;
     setCinemaOpen(false);
+    setPanoOpen(false);
     setPanel(null);
     setMetrajOpen(false);
     setShareOpen(false);
@@ -859,6 +978,8 @@ export default function Interior({
     (scope: DollhouseScope = "unit", startUnit: number = room.unit) => {
       if (document.pointerLockElement) document.exitPointerLock();
       if (tour.current?.editor.carrying) tour.current.editor.clear();
+      panoPoseRef.current = null;
+      setPanoOpen(false);
       setDollhouseOpen(false);
       setPanel(null);
       setMetrajOpen(false);
@@ -870,9 +991,64 @@ export default function Interior({
     [room.unit],
   );
 
-  const handleCinemaGoToStop = useCallback((stop: CinemaStop) => {
-    void tour.current?.go(stop.room);
+  const openPanoWalk = useCallback(() => {
+    if (document.pointerLockElement) document.exitPointerLock();
+    if (tour.current?.editor.carrying) tour.current.editor.clear();
+    cinemaPoseRef.current = null;
+    setCinemaOpen(false);
+    setDollhouseOpen(false);
+    setPanel(null);
+    setMetrajOpen(false);
+    setShareOpen(false);
+    setPanoOpen(true);
   }, []);
+
+  const walkthroughNavGrid = useMemo<WalkNavGrid | null>(
+    () => (grid ? { data: grid, width: 1190, height: 590, scale: 25 } : null),
+    [grid],
+  );
+
+  const panoNavGrid = useMemo<NavGridLike | null>(
+    () => (grid ? { grid, width: 1190, height: 590, scale: 25 } : null),
+    [grid],
+  );
+
+  const handlePanoSelectRoom = useCallback(
+    (nextRoom: Room) => {
+      setRoom(nextRoom);
+      setUnit(nextRoom.unit);
+      if (nextRoom.unit === room.unit) {
+        tour.current?.redraw();
+        return;
+      }
+      void tour.current?.go(nextRoom);
+    },
+    [room.unit],
+  );
+
+  const handlePanoApplyCamera = useCallback((pose: PanoCameraPose | null) => {
+    panoPoseRef.current = pose;
+    tour.current?.redraw();
+  }, []);
+
+  const handlePanoClose = useCallback((finalRoom: Room) => {
+    panoPoseRef.current = null;
+    setPanoOpen(false);
+    void tour.current?.go(finalRoom);
+  }, []);
+
+  const handleCinemaGoToStop = useCallback(
+    (stop: CinemaStop, meta?: { isWalkthrough?: boolean }) => {
+      if (meta?.isWalkthrough && stop.room.unit === room.unit) {
+        setRoom(stop.room);
+        setUnit(stop.room.unit);
+        tour.current?.redraw();
+        return;
+      }
+      void tour.current?.go(stop.room);
+    },
+    [room.unit],
+  );
 
   const handleCinemaApplyPose = useCallback((pose: CinemaPoseSample | null) => {
     cinemaPoseRef.current = pose;
@@ -893,11 +1069,14 @@ export default function Interior({
     !!panel ||
     dollhouseOpen ||
     cinemaOpen ||
+    panoOpen ||
     metrajOpen ||
     shareOpen ||
     account.dialogOpen ||
     restoreOpen ||
     editorModalOpen;
+
+  const activeRenderLook = RENDER_LOOK_PRESETS[renderLook];
 
   return (
     <div
@@ -910,6 +1089,8 @@ export default function Interior({
       data-metraj={metrajOpen}
       data-dollhouse={dollhouseOpen}
       data-cinema={cinemaOpen}
+      data-pano={panoOpen}
+      data-render-look={renderLook}
       data-mobile-sheet={mobileSheetOpen}
       data-overlay={overlayOpen || catalogOpen}
     >
@@ -918,7 +1099,19 @@ export default function Interior({
         ref={canvas}
         aria-label="Üç boyutlu daire turu"
         tabIndex={0}
+        style={
+          activeRenderLook.canvasFilter !== "none"
+            ? { filter: activeRenderLook.canvasFilter }
+            : undefined
+        }
       />
+      {!panoOpen && !dollhouseOpen && activeRenderLook.vignetteOpacity > 0 && (
+        <div
+          className={styles.renderLookVeil}
+          style={{ background: activeRenderLook.toneOverlay }}
+          aria-hidden="true"
+        />
+      )}
       {(busy || failed) && (
         <div className={styles.cover}>
           <Image src={project.coverImage} alt="" fill unoptimized priority />
@@ -979,6 +1172,18 @@ export default function Interior({
           <button
             type="button"
             className={`${styles.actionFeatureBtn} ${styles.actionFeatureHighlight}`}
+            aria-label="360° Oda Gezintisi (G)"
+            title="360° Oda Gezintisi — kapı geçişli render turu (G)"
+            data-testid="tour-pano-btn"
+            disabled={busy || failed}
+            onClick={openPanoWalk}
+          >
+            <Compass />
+            <span className={styles.actionFeatureLabel}>360° Gez</span>
+          </button>
+          <button
+            type="button"
+            className={styles.actionFeatureBtn}
             aria-label="3B Kuşbakışı Maket (O)"
             title="3B Kuşbakışı Maket (O)"
             data-testid="tour-dollhouse-btn"
@@ -1005,6 +1210,17 @@ export default function Interior({
               Canlı Tur
             </Link>
           )}
+          <button
+            type="button"
+            className={renderLook !== "original" ? styles.actionFeatureActive : undefined}
+            aria-label={`Görünüm: ${activeRenderLook.label} (V)`}
+            title={`Görünüm: ${activeRenderLook.label} — değiştirmek için tıkla (V)`}
+            data-testid="tour-render-look-btn"
+            disabled={busy || failed}
+            onClick={() => setRenderLook((prev) => nextRenderLookPreset(prev))}
+          >
+            <Sparkles />
+          </button>
           <button
             aria-label={night ? "Gündüz" : "Akşam"}
             title={night ? "Gündüz (N)" : "Akşam (N)"}
@@ -1482,6 +1698,8 @@ export default function Interior({
           project={project}
           initialUnit={cinemaUnit}
           initialScope={cinemaScope}
+          navGrid={walkthroughNavGrid}
+          entrancePortals={SELVI_ENTRANCE_PORTALS}
           night={night}
           onToggleNight={() => {
             setNight(tour.current?.toggle() ?? false);
@@ -1491,6 +1709,28 @@ export default function Interior({
           onApplyPose={handleCinemaApplyPose}
           onOpenDollhouse={openDollhouse}
           onClose={handleCinemaClose}
+        />
+      )}
+      {panoOpen && !busy && !failed && (
+        <PanoWalkOverlay
+          project={project}
+          currentRoom={room}
+          navGrid={panoNavGrid}
+          renderLook={renderLook}
+          onChangeRenderLook={setRenderLook}
+          night={night}
+          onToggleNight={() => {
+            setNight(tour.current?.toggle() ?? false);
+            tour.current?.redraw();
+          }}
+          onSelectRoom={handlePanoSelectRoom}
+          onApplyCamera={handlePanoApplyCamera}
+          onOpenFullPlan={() => {
+            panoPoseRef.current = null;
+            setPanoOpen(false);
+            showPlan();
+          }}
+          onClose={handlePanoClose}
         />
       )}
     </div>

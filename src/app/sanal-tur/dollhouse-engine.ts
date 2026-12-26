@@ -19,6 +19,13 @@ import {
   type UnitSummaryPin,
 } from "@/lib/sanal-tur/dollhouse-cinema";
 
+import {
+  computeSingleRoomFocusOrbit,
+  formatAzimuthDegrees,
+} from "@/lib/sanal-tur/pano-walk";
+
+export type DollhouseStudioTheme = "dark" | "light";
+
 export type DollhousePinProjection = {
   key: string;
   x: number;
@@ -34,12 +41,16 @@ export type DollhouseEngineOptions = {
   initialUnit: number;
   currentRoomId: number;
   initialScope: DollhouseScope;
+  initialStudioTheme?: DollhouseStudioTheme;
   night: boolean;
   onPinPositions: (pins: DollhousePinProjection[]) => void;
   onFloorClickRoom: (room: CatalogRoom) => void;
   onFloorClickUnit: (unit: number) => void;
   onInteract?: () => void;
+  onAzimuthChange?: (formattedDeg: string) => void;
+  onAutoRotateChange?: (rotating: boolean) => void;
   onLoadUnitsState?: (loading: boolean) => void;
+  onZoneCount?: (count: number) => void;
 };
 
 export type DollhouseEngineHandle = {
@@ -47,6 +58,9 @@ export type DollhouseEngineHandle = {
   setPreset: (preset: DollhousePreset) => void;
   setCutHeight: (meters: number) => void;
   setNight: (night: boolean) => void;
+  setStudioTheme: (theme: DollhouseStudioTheme) => void;
+  setAutoRotate: (enabled: boolean) => void;
+  focusRoom: (room: CatalogRoom | null) => void;
   zoomBy: (factor: number) => void;
   resetView: () => void;
   diveToRoom: (room: CatalogRoom, onDone: () => void) => void;
@@ -153,6 +167,7 @@ varying vec3 vWorldPos;
 uniform vec2 uCenter;
 uniform float uRadius;
 uniform float uDusk;
+uniform float uLightStudio;
 void main() {
   float d = length(vWorldPos.xy - uCenter);
   float fade = 1.0 - smoothstep(uRadius * 0.75, uRadius * 1.95, d);
@@ -161,22 +176,25 @@ void main() {
   // Subtle 1m architectural drafting grid
   vec2 g = abs(fract(vWorldPos.xy - 0.5) - 0.5) / max(fwidth(vWorldPos.xy), vec2(0.001));
   float line = 1.0 - min(min(g.x, g.y), 1.0);
-  vec3 base = mix(vec3(0.11, 0.105, 0.098), vec3(0.075, 0.082, 0.105), uDusk);
-  vec3 gridCol = mix(vec3(0.26, 0.23, 0.19), vec3(0.20, 0.22, 0.28), uDusk);
-  vec3 col = mix(base, gridCol, line * 0.24);
+  vec3 darkBase = mix(vec3(0.11, 0.105, 0.098), vec3(0.075, 0.082, 0.105), uDusk);
+  vec3 darkGrid = mix(vec3(0.26, 0.23, 0.19), vec3(0.20, 0.22, 0.28), uDusk);
+  vec3 lightBase = vec3(0.955, 0.938, 0.905);
+  vec3 lightGrid = vec3(0.79, 0.75, 0.68);
+  vec3 base = mix(darkBase, lightBase, uLightStudio * (1.0 - uDusk));
+  vec3 gridCol = mix(darkGrid, lightGrid, uLightStudio * (1.0 - uDusk));
+  vec3 col = mix(base, gridCol, line * mix(0.24, 0.34, uLightStudio));
   gl_FragColor = vec4(col, fade * 0.92);
 }
 `;
 
-function detectSoftwareGl(): boolean {
-  if (typeof document === "undefined") return false;
+function isSoftwareWebGlContext(
+  gl: WebGLRenderingContext | WebGL2RenderingContext | null,
+): boolean {
+  if (!gl) return true;
   try {
-    const gl = document.createElement("canvas").getContext("webgl2");
-    if (!gl) return true;
     const ext = gl.getExtension("WEBGL_debug_renderer_info");
     const param = ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER;
     const gpu = String(gl.getParameter(param) ?? "");
-    gl.getExtension("WEBGL_lose_context")?.loseContext();
     return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
   } catch {
     return false;
@@ -197,18 +215,34 @@ export function createDollhouseEngine(
     onFloorClickUnit,
     onInteract,
     onLoadUnitsState,
+    onZoneCount,
   } = opts;
 
-  const isSoftwareGl = detectSoftwareGl();
   const reducedMotion =
     typeof window !== "undefined" &&
     window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-  const renderer = new T.WebGLRenderer({
-    canvas,
-    antialias: !isSoftwareGl,
-    powerPreference: "high-performance",
-  });
+  const preferNoMsaa =
+    typeof navigator !== "undefined" &&
+    (navigator.webdriver === true ||
+      /HeadlessChrome|SwiftShader/i.test(navigator.userAgent));
+
+  let renderer: T.WebGLRenderer;
+  try {
+    renderer = new T.WebGLRenderer({
+      canvas,
+      antialias: !preferNoMsaa,
+      powerPreference: preferNoMsaa ? "default" : "high-performance",
+    });
+  } catch {
+    renderer = new T.WebGLRenderer({
+      canvas,
+      antialias: false,
+      powerPreference: "default",
+    });
+  }
+  const isSoftwareGl =
+    preferNoMsaa || isSoftwareWebGlContext(renderer.getContext());
   renderer.outputColorSpace = T.SRGBColorSpace;
   renderer.setPixelRatio(
     isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2),
@@ -216,14 +250,27 @@ export function createDollhouseEngine(
 
   const scene = new T.Scene();
   const bgDay = new T.Color(0x191715);
+  const bgLightStudio = new T.Color(0xf6f2eb);
   const bgNight = new T.Color(0x10131b);
-  scene.background = opts.night ? bgNight.clone() : bgDay.clone();
+  let studioTheme: DollhouseStudioTheme = opts.initialStudioTheme ?? "dark";
+  let isNight = opts.night;
+  const applyBackground = () => {
+    if (isNight) {
+      scene.background = bgNight.clone();
+    } else if (studioTheme === "light") {
+      scene.background = bgLightStudio.clone();
+    } else {
+      scene.background = bgDay.clone();
+    }
+  };
+  applyBackground();
 
   const camera = new T.PerspectiveCamera(46, 16 / 9, 0.15, 160);
   camera.up.set(0, 0, 1);
 
   const uCutZ = { value: DOLLHOUSE_DEFAULT_CUT_HEIGHT };
   const uDusk = { value: opts.night ? 1 : 0 };
+  const uLightStudio = { value: studioTheme === "light" ? 1 : 0 };
 
   const opaqueMat = new T.ShaderMaterial({
     uniforms: { uCutZ, uDusk, uIsGlass: { value: 0 } },
@@ -251,6 +298,7 @@ export function createDollhouseEngine(
       uCenter: uPlinthCenter,
       uRadius: uPlinthRadius,
       uDusk,
+      uLightStudio,
     },
     vertexShader: PLINTH_VERT,
     fragmentShader: PLINTH_FRAG,
@@ -296,6 +344,8 @@ export function createDollhouseEngine(
   let activeScope: DollhouseScope = opts.initialScope;
   let activeUnit: number = opts.initialUnit;
   let activePreset: DollhousePreset = "isometric";
+  let autoRotate = false;
+  let lastReportedDeg = "";
   let disposed = false;
 
   const zones = new Map<number, T.Group>();
@@ -311,11 +361,12 @@ export function createDollhouseEngine(
   let bounds = computeDollhouseBounds(getScopedRooms());
   const aspectInit = () =>
     Math.max(1, canvas.clientWidth) / Math.max(1, canvas.clientHeight);
+  const fovForAspect = (asp: number) => (asp < 0.85 ? 54 : 46);
   let targetOrbit: DollhouseOrbitState = getDollhouseViewPreset(
     bounds,
     activePreset,
     aspectInit(),
-    46,
+    fovForAspect(aspectInit()),
   );
   let currentOrbit: DollhouseOrbitState = { ...targetOrbit };
 
@@ -347,27 +398,10 @@ export function createDollhouseEngine(
   let lastFrameMs = performance.now();
 
   function afterDraw(cb: () => void) {
-    const gl = renderer.getContext() as WebGL2RenderingContext | null;
-    if (!gl || typeof gl.fenceSync !== "function") {
-      timerId = window.setTimeout(cb, 80);
-      return;
-    }
-    const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
-    gl.flush();
-    const poll = () => {
-      if (disposed) {
-        if (sync) gl.deleteSync(sync);
-        return;
-      }
-      const state = sync && gl.getSyncParameter(sync, gl.SYNC_STATUS);
-      if (state === gl.UNSIGNALED) {
-        timerId = window.setTimeout(poll, 5);
-      } else {
-        if (sync) gl.deleteSync(sync);
-        timerId = window.setTimeout(cb, 80);
-      }
-    };
-    timerId = window.setTimeout(poll, 5);
+    // Dollhouse is strictly on-demand (no continuous loop); a short pacing
+    // timer yields to SwiftShader without risking a WebGL2 fenceSync deadlock
+    // when the primary 3D tour context is active on the same page.
+    timerId = window.setTimeout(cb, 32);
   }
 
   function updatePinProjections() {
@@ -417,11 +451,11 @@ export function createDollhouseEngine(
     const vis = projections.filter((p) => p.visible);
     if (vis.length > 1) {
       const compact = w < 720;
-      const minDX = compact ? 104 : 132;
-      const minDY = compact ? 30 : 34;
-      const padX = compact ? 54 : 74;
-      const topSafe = compact ? 64 : 72;
-      const bottomSafe = compact ? h - 122 : h - 118;
+      const minDX = compact ? 92 : 132;
+      const minDY = compact ? 28 : 34;
+      const padX = compact ? 48 : 74;
+      const topSafe = compact ? 62 : 72;
+      const bottomSafe = compact ? h - 144 : h - 118;
 
       for (let iter = 0; iter < 8; iter++) {
         let moved = false;
@@ -484,6 +518,10 @@ export function createDollhouseEngine(
       return true;
     }
 
+    if (autoRotate) {
+      targetOrbit.azimuth += dt * 0.34;
+    }
+
     if (isSoftwareGl || reducedMotion) {
       currentOrbit = { ...targetOrbit };
       const [cx, cy, cz] = computeDollhouseCameraPosition(currentOrbit, "z");
@@ -493,7 +531,7 @@ export function createDollhouseEngine(
         currentOrbit.targetY,
         currentOrbit.targetZ,
       );
-      return false;
+      return autoRotate && !reducedMotion;
     }
 
     const lambda = 11;
@@ -550,7 +588,7 @@ export function createDollhouseEngine(
       Math.abs(currentOrbit.polar - targetOrbit.polar) +
       Math.abs(currentOrbit.distance - targetOrbit.distance);
 
-    return deltaSum > 0.002;
+    return autoRotate || deltaSum > 0.002;
   }
 
   function requestRender() {
@@ -567,6 +605,11 @@ export function createDollhouseEngine(
       camera.updateMatrixWorld();
       renderer.render(scene, camera);
       updatePinProjections();
+      const degStr = formatAzimuthDegrees(currentOrbit.azimuth);
+      if (degStr !== lastReportedDeg) {
+        lastReportedDeg = degStr;
+        opts.onAzimuthChange?.(degStr);
+      }
       const finish = () => {
         renderBusy = false;
         if (!disposed && (keepGoing || renderDirty)) {
@@ -600,10 +643,14 @@ export function createDollhouseEngine(
         const group = decode(buf, materials, id === 0);
         zones.set(id, group);
         scene.add(group);
+        onZoneCount?.(zones.size);
         syncZoneVisibility();
       })
-      .catch(() => {
+      .catch((err) => {
         tasks.delete(id);
+        if (!disposed && !abort.signal.aborted) {
+          console.warn("[3B Maket] Zone load failed:", id, err);
+        }
       });
     tasks.set(id, task);
     return task;
@@ -627,8 +674,10 @@ export function createDollhouseEngine(
     const w = canvas.clientWidth;
     const h = canvas.clientHeight;
     if (!w || !h) return;
+    const asp = w / h;
     renderer.setSize(w, h, false);
-    camera.aspect = w / h;
+    camera.aspect = asp;
+    camera.fov = fovForAspect(asp);
     camera.updateProjectionMatrix();
     requestRender();
   }
@@ -650,6 +699,10 @@ export function createDollhouseEngine(
 
   const onPointerDown = (e: PointerEvent) => {
     if (diveState) return;
+    if (autoRotate) {
+      autoRotate = false;
+      opts.onAutoRotateChange?.(false);
+    }
     canvas.setPointerCapture(e.pointerId);
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
@@ -813,8 +866,45 @@ export function createDollhouseEngine(
       requestRender();
     },
     setNight(nextNight) {
+      isNight = nextNight;
       uDusk.value = nextNight ? 1 : 0;
-      scene.background = nextNight ? bgNight.clone() : bgDay.clone();
+      applyBackground();
+      requestRender();
+    },
+    setStudioTheme(theme) {
+      studioTheme = theme;
+      uLightStudio.value = theme === "light" ? 1 : 0;
+      applyBackground();
+      requestRender();
+    },
+    setAutoRotate(enabled) {
+      autoRotate = enabled;
+      lastFrameMs = performance.now();
+      opts.onAutoRotateChange?.(enabled);
+      requestRender();
+    },
+    focusRoom(room) {
+      if (!room) {
+        if (currentRoom) {
+          beaconGroup.position.set(currentRoom.x, currentRoom.y, 0.08);
+        }
+        bounds = computeDollhouseBounds(getScopedRooms());
+        targetOrbit = getDollhouseViewPreset(
+          bounds,
+          activePreset,
+          aspectInit(),
+          fovForAspect(aspectInit()),
+        );
+        requestRender();
+        return;
+      }
+      beaconGroup.position.set(room.x, room.y, 0.08);
+      targetOrbit = computeSingleRoomFocusOrbit(
+        room,
+        aspectInit(),
+        fovForAspect(aspectInit()),
+        currentOrbit.azimuth,
+      );
       requestRender();
     },
     zoomBy(factor) {
@@ -882,6 +972,7 @@ export function createDollhouseEngine(
       beaconDotMat.dispose();
       opaqueMat.dispose();
       glassMat.dispose();
+      scene.clear();
       renderer.dispose();
     },
   };

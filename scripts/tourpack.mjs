@@ -71,8 +71,12 @@ function validatePackObject(raw, expectedSlug) {
   if (raw.id && raw.slug && raw.id !== raw.slug) {
     warnings.push(`id ("${raw.id}") ile slug ("${raw.slug}") farklı; aynı olması önerilir.`);
   }
-  if (raw.driver !== "selvi-kat-bin-v1" && raw.driver !== "glb-scene-v1") {
-    errors.push(`driver "selvi-kat-bin-v1" veya "glb-scene-v1" olmalıdır.`);
+  if (
+    raw.driver !== "selvi-kat-bin-v1" &&
+    raw.driver !== "glb-scene-v1" &&
+    raw.driver !== "pano-360-v1"
+  ) {
+    errors.push(`driver "selvi-kat-bin-v1", "glb-scene-v1" veya "pano-360-v1" olmalıdır.`);
   }
   if (typeof raw.sceneVersion !== "string" || !raw.sceneVersion.trim()) {
     errors.push("sceneVersion zorunludur.");
@@ -201,6 +205,30 @@ function validatePackObject(raw, expectedSlug) {
     }
   }
 
+  if (raw.driver === "pano-360-v1") {
+    if (!Array.isArray(raw.panoramas) || raw.panoramas.length === 0) {
+      errors.push("pano-360-v1 sürücüsü için en az bir 360° oda panoraması zorunludur.");
+    }
+  }
+  if (Array.isArray(raw.panoramas)) {
+    for (let i = 0; i < raw.panoramas.length; i++) {
+      const p = raw.panoramas[i];
+      if (!p || typeof p !== "object") {
+        errors.push(`panoramas[${i}] geçersiz nesne.`);
+        continue;
+      }
+      if (!Number.isInteger(p.roomId) || p.roomId < 1) {
+        errors.push(`panoramas[${i}].roomId pozitif tam sayı olmalıdır.`);
+      }
+      if (!isSafeAssetPath(p.src)) {
+        errors.push(`panoramas[${i}].src güvenli yerel yol değil: ${String(p.src)}`);
+      }
+      if (p.nightSrc && !isSafeAssetPath(p.nightSrc)) {
+        errors.push(`panoramas[${i}].nightSrc güvenli yerel yol değil: ${String(p.nightSrc)}`);
+      }
+    }
+  }
+
   if (!raw.capabilities || typeof raw.capabilities !== "object") {
     errors.push("capabilities nesnesi zorunludur.");
   }
@@ -224,6 +252,28 @@ function collectPackAssetPaths(pack) {
   }
   if (pack.glb?.nightSceneUrl && isSafeAssetPath(pack.glb.nightSceneUrl)) {
     paths.add(pack.glb.nightSceneUrl);
+  }
+  if (Array.isArray(pack.panoramas)) {
+    for (const p of pack.panoramas) {
+      if (p && isSafeAssetPath(p.src)) paths.add(p.src);
+      if (p && isSafeAssetPath(p.nightSrc)) paths.add(p.nightSrc);
+    }
+  }
+  if (Array.isArray(pack.exterior?.frames)) {
+    for (const f of pack.exterior.frames) {
+      if (isSafeAssetPath(f)) paths.add(f);
+    }
+  }
+  if (Array.isArray(pack.exterior?.photos)) {
+    for (const f of pack.exterior.photos) {
+      if (isSafeAssetPath(f)) paths.add(f);
+    }
+  }
+  if (pack.promoVideo?.src && isSafeAssetPath(pack.promoVideo.src)) {
+    paths.add(pack.promoVideo.src);
+  }
+  if (pack.promoVideo?.poster && isSafeAssetPath(pack.promoVideo.poster)) {
+    paths.add(pack.promoVideo.poster);
   }
   return Array.from(paths);
 }
