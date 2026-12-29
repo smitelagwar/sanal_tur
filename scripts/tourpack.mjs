@@ -74,9 +74,12 @@ function validatePackObject(raw, expectedSlug) {
   if (
     raw.driver !== "selvi-kat-bin-v1" &&
     raw.driver !== "glb-scene-v1" &&
-    raw.driver !== "pano-360-v1"
+    raw.driver !== "pano-360-v1" &&
+    raw.driver !== "gaussian-splat-v1"
   ) {
-    errors.push(`driver "selvi-kat-bin-v1", "glb-scene-v1" veya "pano-360-v1" olmalıdır.`);
+    errors.push(
+      `driver "selvi-kat-bin-v1", "glb-scene-v1", "pano-360-v1" veya "gaussian-splat-v1" olmalıdır.`,
+    );
   }
   if (typeof raw.sceneVersion !== "string" || !raw.sceneVersion.trim()) {
     errors.push("sceneVersion zorunludur.");
@@ -202,6 +205,62 @@ function validatePackObject(raw, expectedSlug) {
       ) {
         errors.push(`glb.nightSceneUrl geçerli yerel .glb/.gltf yolu olmalıdır: ${String(raw.glb.nightSceneUrl)}`);
       }
+      if (
+        raw.glb.envMapUrl &&
+        (!isSafeAssetPath(raw.glb.envMapUrl) ||
+          !/\.(hdr|exr|png|jpg|jpeg|webp)$/i.test(raw.glb.envMapUrl))
+      ) {
+        errors.push(`glb.envMapUrl geçerli .hdr/.exr/.png/.jpg/.webp yolu olmalıdır: ${String(raw.glb.envMapUrl)}`);
+      }
+      if (
+        raw.glb.nightEnvMapUrl &&
+        (!isSafeAssetPath(raw.glb.nightEnvMapUrl) ||
+          !/\.(hdr|exr|png|jpg|jpeg|webp)$/i.test(raw.glb.nightEnvMapUrl))
+      ) {
+        errors.push(`glb.nightEnvMapUrl geçerli .hdr/.exr/.png/.jpg/.webp yolu olmalıdır: ${String(raw.glb.nightEnvMapUrl)}`);
+      }
+      if (
+        raw.glb.lightingMode !== undefined &&
+        raw.glb.lightingMode !== "realtime" &&
+        raw.glb.lightingMode !== "baked-lightmap" &&
+        raw.glb.lightingMode !== "baked-unlit"
+      ) {
+        errors.push(`glb.lightingMode "realtime", "baked-lightmap" veya "baked-unlit" olmalıdır.`);
+      }
+      for (const mapField of ["lightmaps", "nightLightmaps"]) {
+        const mapObj = raw.glb[mapField];
+        if (mapObj && typeof mapObj === "object" && !Array.isArray(mapObj)) {
+          for (const [k, v] of Object.entries(mapObj)) {
+            if (!isSafeAssetPath(v) || !/\.(png|jpg|jpeg|webp|hdr|exr)$/i.test(v)) {
+              errors.push(`glb.${mapField}["${k}"] geçerli görsel/HDR yolu olmalıdır: ${String(v)}`);
+            }
+          }
+        }
+      }
+    }
+  }
+
+  if (raw.driver === "gaussian-splat-v1") {
+    if (!raw.splat || typeof raw.splat !== "object") {
+      errors.push("gaussian-splat-v1 sürücüsü için splat.splatUrl zorunludur.");
+    } else {
+      if (!isSafeAssetPath(raw.splat.splatUrl) || !/\.(splat|ply)$/i.test(raw.splat.splatUrl)) {
+        errors.push(`splat.splatUrl geçerli yerel .splat veya .ply yolu olmalıdır: ${String(raw.splat.splatUrl)}`);
+      }
+      if (
+        raw.splat.nightSplatUrl &&
+        (!isSafeAssetPath(raw.splat.nightSplatUrl) || !/\.(splat|ply)$/i.test(raw.splat.nightSplatUrl))
+      ) {
+        errors.push(`splat.nightSplatUrl geçerli yerel .splat veya .ply yolu olmalıdır: ${String(raw.splat.nightSplatUrl)}`);
+      }
+      if (
+        raw.splat.upAxis !== undefined &&
+        raw.splat.upAxis !== "y" &&
+        raw.splat.upAxis !== "z" &&
+        raw.splat.upAxis !== "-y"
+      ) {
+        errors.push(`splat.upAxis "y", "z" veya "-y" olmalıdır.`);
+      }
     }
   }
 
@@ -252,6 +311,26 @@ function collectPackAssetPaths(pack) {
   }
   if (pack.glb?.nightSceneUrl && isSafeAssetPath(pack.glb.nightSceneUrl)) {
     paths.add(pack.glb.nightSceneUrl);
+  }
+  if (pack.glb?.envMapUrl && isSafeAssetPath(pack.glb.envMapUrl)) {
+    paths.add(pack.glb.envMapUrl);
+  }
+  if (pack.glb?.nightEnvMapUrl && isSafeAssetPath(pack.glb.nightEnvMapUrl)) {
+    paths.add(pack.glb.nightEnvMapUrl);
+  }
+  for (const mapField of ["lightmaps", "nightLightmaps"]) {
+    const mapObj = pack.glb?.[mapField];
+    if (mapObj && typeof mapObj === "object") {
+      for (const v of Object.values(mapObj)) {
+        if (isSafeAssetPath(v)) paths.add(v);
+      }
+    }
+  }
+  if (pack.splat?.splatUrl && isSafeAssetPath(pack.splat.splatUrl)) {
+    paths.add(pack.splat.splatUrl);
+  }
+  if (pack.splat?.nightSplatUrl && isSafeAssetPath(pack.splat.nightSplatUrl)) {
+    paths.add(pack.splat.nightSplatUrl);
   }
   if (Array.isArray(pack.panoramas)) {
     for (const p of pack.panoramas) {
@@ -498,11 +577,19 @@ async function cmdNew(args) {
     ];
   });
 
+  const driverArg = (flags.driver || "glb").trim().toLowerCase();
+  const resolvedDriver =
+    driverArg === "splat" || driverArg === "gaussian-splat-v1"
+      ? "gaussian-splat-v1"
+      : driverArg === "pano" || driverArg === "pano-360-v1"
+        ? "pano-360-v1"
+        : "glb-scene-v1";
+
   const pack = {
     schema: "tour-pack-v1",
     id: slug,
     slug,
-    driver: "glb-scene-v1",
+    driver: resolvedDriver,
     sceneVersion: `${slug}-v1`,
     title,
     floorLabel,
@@ -527,37 +614,86 @@ async function cmdNew(args) {
       kind: "auto-rooms",
       padding: 80,
     },
-    glb: {
-      sceneUrl: `/tours/${slug}/scene.glb`,
-      upAxis: "y",
-      eyeHeight: 1.6,
-      walkSpeed: 2.35,
-      dayExposure: 1.08,
-      nightExposure: 0.72,
-    },
+    ...(resolvedDriver === "glb-scene-v1"
+      ? {
+          glb: {
+            sceneUrl: `/tours/${slug}/scene.glb`,
+            upAxis: "y",
+            eyeHeight: 1.6,
+            walkSpeed: 2.35,
+            dayExposure: 1.08,
+            nightExposure: 0.72,
+            lightingMode: "realtime",
+          },
+        }
+      : {}),
+    ...(resolvedDriver === "gaussian-splat-v1"
+      ? {
+          splat: {
+            splatUrl: `/tours/${slug}/scene.splat`,
+            upAxis: "-y",
+            scale: 1,
+            eyeHeight: 1.6,
+            walkSpeed: 2.35,
+            splatScale: 1,
+            dayExposure: 1.05,
+            nightExposure: 0.78,
+          },
+        }
+      : {}),
+    ...(resolvedDriver === "pano-360-v1"
+      ? {
+          panoramas: [
+            {
+              roomId: rooms[0].id,
+              src: `/tours/${slug}/salon-360.webp`,
+              yawOffsetDeg: 0,
+            },
+          ],
+        }
+      : {}),
     capabilities: {
-      personalLayouts: true,
-      namedVersions: true,
+      personalLayouts: resolvedDriver === "glb-scene-v1",
+      namedVersions: resolvedDriver === "glb-scene-v1",
       liveTour: false,
-      comparison: true,
-      furnitureEditor: true,
+      comparison: resolvedDriver === "glb-scene-v1",
+      furnitureEditor: resolvedDriver === "glb-scene-v1",
       laserTools: false,
       cabinetBuilder: false,
-      metraj: true,
+      metraj: resolvedDriver === "glb-scene-v1",
       shareQr: true,
     },
   };
 
-  const readme = `# ${title} — TourPack v1 Paketi
+  const readme =
+    resolvedDriver === "gaussian-splat-v1"
+      ? `# ${title} — TourPack v1 (3D Gaussian Splatting)
 
-Bu klasör \`tour-pack-v1\` standardıyla otomatik oluşturuldu.
+Bu klasör \`gaussian-splat-v1\` sürücüsüyle otomatik oluşturuldu.
 
 ## Yapmanız Gerekenler
 
-1. Blender veya yapay zekâ destekli 3B modelinizi \`public/tours/${slug}/scene.glb\` olarak yerleştirin.
-   - Sabit yapı elemanlarını (duvar, tavan, zemin, kapı, pencere) standart adlarla bırakın.
+1. Luma AI, Polycam, PostShot, Scaniverse veya Nerfstudio çıktısı olan \`.splat\` veya 3DGS binary \`.ply\` dosyanızı \`public/tours/${slug}/scene.splat\` olarak yerleştirin.
+   - COLMAP / OpenCV (Y-aşağı) taramalarda \`splat.upAxis: "-y"\` kullanın; Three.js (Y-yukarı) için \`"y"\`, Blender/CAD (Z-yukarı) için \`"z"\` seçin.
+   - İsteğe bağlı akşam taraması için \`splat.nightSplatUrl\` ekleyin.
+2. Kapak görselini \`public/tours/${slug}/kapak.webp\` olarak ekleyin.
+3. Oda başlangıç konumlarını \`rooms.json\` içinde güncelleyin.
+4. Bütünlük özetini üretip paketi doğrulayın:
+   \`\`\`bash
+   npm run tourpack:manifest -- ${slug}
+   npm run tourpack:validate
+   \`\`\`
+`
+      : `# ${title} — TourPack v1 Paketi
+
+Bu klasör \`tour-pack-v1\` (\`${resolvedDriver}\`) standardıyla otomatik oluşturuldu.
+
+## Yapmanız Gerekenler
+
+1. Blender / Cycles / Corona / V-Ray sahnenizi \`public/tours/${slug}/scene.glb\` olarak yerleştirin.
+   - Gerçek HDRI ortam ışığı için \`glb.envMapUrl\` (\`.hdr\` / \`.exr\`) ve pişirilmiş (baked) ışık haritaları için \`glb.lightingMode: "baked-lightmap"\` + \`glb.lightmaps\` tanımlayabilirsiniz.
    - Taşınabilir eşyaları \`esya_\`, \`mobilya_\`, \`item_\` veya \`movable_\` ön ekiyle adlandırın.
-2. Kapak görselini \`public/tours/${slug}/kapak.webp\` olarak ekleyin (isteğe bağlı ekstra galeri karelerini \`pack.json\` içindeki \`gallery\` dizisine ekleyin).
+2. Kapak görselini \`public/tours/${slug}/kapak.webp\` olarak ekleyin.
 3. Oda koordinatlarını \`rooms.json\` içinde güncelleyin.
 4. Bütünlük özetini üretip paketi doğrulayın:
    \`\`\`bash
@@ -572,8 +708,12 @@ Bu klasör \`tour-pack-v1\` standardıyla otomatik oluşturuldu.
   await writeFile(path.join(packDir, "rooms.json"), `${JSON.stringify(rooms, null, 2)}\n`, "utf8");
   await writeFile(path.join(packDir, "README-PAKET.md"), readme, "utf8");
 
-  console.log(`[OK] Yeni TourPack iskeleti oluşturuldu: public/tours/${slug}/`);
-  console.log("Sonraki adımlar: scene.glb ve kapak.webp ekleyin, ardından tourpack:manifest ve tourpack:validate çalıştırın.");
+  console.log(`[OK] Yeni TourPack iskeleti oluşturuldu (${resolvedDriver}): public/tours/${slug}/`);
+  console.log(
+    resolvedDriver === "gaussian-splat-v1"
+      ? "Sonraki adımlar: scene.splat (veya .ply) ve kapak.webp ekleyin, ardından tourpack:manifest ve tourpack:validate çalıştırın."
+      : "Sonraki adımlar: scene.glb ve kapak.webp ekleyin, ardından tourpack:manifest ve tourpack:validate çalıştırın.",
+  );
 }
 
 async function listFilesRecursive(dir, baseDir) {
@@ -636,9 +776,9 @@ function printHelp() {
   console.log(`TourPack v1 CLI
 
 Komutlar:
-  validate                                    Tüm dahili ve drop-in TourPack paketlerini doğrular
-  new <slug> [--title "..."] [--floor "..."]  public/tours/<slug>/ altında yeni paket iskeleti oluşturur
-  manifest <slug>                             Paket dosyalarının SHA-256 bütünlük özetini pack.json'a yazar
+  validate                                                    Tüm dahili ve drop-in TourPack paketlerini doğrular
+  new <slug> [--driver glb|splat|pano] [--title "..."]        public/tours/<slug>/ altında yeni paket iskeleti oluşturur
+  manifest <slug>                                             Paket dosyalarının SHA-256 bütünlük özetini pack.json'a yazar
 `);
 }
 

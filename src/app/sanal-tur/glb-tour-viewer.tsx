@@ -68,6 +68,10 @@ import {
   RENDER_LOOK_PRESETS,
   type RenderLookPreset,
 } from "@/lib/sanal-tur/pano-walk";
+import {
+  createGlbArchvizEnvironment,
+  type GlbArchvizEnvHandle,
+} from "./glb-archviz-env";
 import type { TourMode } from "./editor-bar";
 import {
   clamp,
@@ -299,6 +303,8 @@ export default function GlbTourViewer({
   const pitchRef = useRef<number>(0);
   const keysRef = useRef<Set<string>>(new Set());
   const nightRef = useRef(night);
+  const renderLookRef = useRef<RenderLookPreset>(renderLook);
+  const glbArchEnvRef = useRef<GlbArchvizEnvHandle | null>(null);
   const lightsRef = useRef<{
     ambient: THREE.AmbientLight;
     hemi: THREE.HemisphereLight;
@@ -580,13 +586,12 @@ export default function GlbTourViewer({
 
   useEffect(() => {
     nightRef.current = night;
+    renderLookRef.current = renderLook;
     const refs = lightsRef.current;
     if (!refs) return;
     const dayExp = glbConfig?.dayExposure ?? 1.08;
     const nightExp = glbConfig?.nightExposure ?? 0.72;
     const lookCfg = RENDER_LOOK_PRESETS[renderLook];
-    refs.renderer.toneMappingExposure =
-      (night ? nightExp : dayExp) * lookCfg.glbExposureMult;
     refs.scene.background = new THREE.Color(
       dollhouseOpenRef.current
         ? night
@@ -600,6 +605,18 @@ export default function GlbTourViewer({
     refs.hemi.intensity = night ? 0.45 : 0.9;
     refs.sun.intensity = night ? 0.5 : 1.35;
     refs.sun.color.setHex(night ? 0xffcf99 : lookCfg.glbSunHex);
+    if (glbArchEnvRef.current) {
+      glbArchEnvRef.current.applyPreset(
+        renderLook,
+        night,
+        dayExp,
+        nightExp,
+        dollhouseOpenRef.current,
+      );
+    } else {
+      refs.renderer.toneMappingExposure =
+        (night ? nightExp : dayExp) * lookCfg.glbExposureMult;
+    }
   }, [night, renderLook, glbConfig?.dayExposure, glbConfig?.nightExposure]);
 
   // Synchronize GLB Dollhouse cutaway state (clipping planes, ceiling visibility, camera FOV & studio backdrop)
@@ -844,6 +861,23 @@ export default function GlbTourViewer({
     selectionBoxRef.current = selectionBox;
     lightsRef.current = { ambient, hemi, sun, renderer, scene };
 
+    const glbArchEnv = createGlbArchvizEnvironment({
+      renderer,
+      scene,
+      ambientLight: ambient,
+      sunLight: sun,
+      hemiLight: hemi,
+      glbConfig,
+    });
+    glbArchEnv.applyPreset(
+      renderLookRef.current,
+      nightRef.current,
+      glbConfig.dayExposure ?? 1.08,
+      glbConfig.nightExposure ?? 0.72,
+      dollhouseOpenRef.current,
+    );
+    glbArchEnvRef.current = glbArchEnv;
+
     const loader = new GLTFLoader();
     loader.load(
       glbConfig.sceneUrl,
@@ -936,6 +970,10 @@ export default function GlbTourViewer({
         movablesRef.current = movables;
         setMovableCount(movables.size);
         setSurfaceSummary(summarizeGlbSurfaceAreas(areaSamples));
+        glbArchEnv.upgradeLoadedRoot(
+          root,
+          Array.from(movables.values()).map((entry) => entry.object),
+        );
         if (activeModeRef.current === "personal") {
           applyLayoutToScene(draftRef.current);
         } else {
@@ -1277,7 +1315,12 @@ export default function GlbTourViewer({
         camera.rotation.z = 0;
       }
 
-      renderer.render(scene, camera);
+      glbArchEnv.renderFrame(
+        camera,
+        renderLookRef.current,
+        nightRef.current,
+        dollhouseOpenRef.current,
+      );
       rafId = window.requestAnimationFrame(tick);
     };
     rafId = window.requestAnimationFrame(tick);
@@ -1297,6 +1340,8 @@ export default function GlbTourViewer({
       }
       ceilingMeshesRef.current = [];
       sceneMaterialsRef.current = [];
+      glbArchEnv.dispose();
+      glbArchEnvRef.current = null;
       selectionBox.dispose();
       selectionBoxRef.current = null;
       lightsRef.current = null;
@@ -1326,11 +1371,6 @@ export default function GlbTourViewer({
         className={styles.view}
         aria-label={`${project.title} 3B sanal tur sahnesi`}
         tabIndex={0}
-        style={
-          activeRenderLook.canvasFilter !== "none"
-            ? { filter: activeRenderLook.canvasFilter }
-            : undefined
-        }
       />
       {!panoOpen && !dollhouseOpen && activeRenderLook.vignetteOpacity > 0 && (
         <div

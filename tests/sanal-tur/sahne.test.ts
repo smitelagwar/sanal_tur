@@ -222,6 +222,7 @@ describe("Sahne settings parsing", () => {
         showControlHint: false,
         rememberLastRoom: false,
         galleryFollowRoom: false,
+        renderQuality: "auto",
       },
     );
   });

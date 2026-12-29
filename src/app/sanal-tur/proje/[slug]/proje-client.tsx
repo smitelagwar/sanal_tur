@@ -111,6 +111,17 @@ const LazyPanoTourViewer = dynamic(
   },
 );
 
+const LazySplatTourViewer = dynamic(
+  async () => {
+    const mod = await import("../../splat-tour-viewer");
+    return mod.SplatTourViewer;
+  },
+  {
+    ssr: false,
+    loading: SceneLoadingFallback,
+  },
+);
+
 export function ProjeClient({
   project,
   projects,
@@ -178,6 +189,17 @@ export function ProjeClient({
       <LazyPanoTourViewer
         project={project}
         initialRoomId={initialRoomId}
+        backHref={returnHref}
+      />
+    );
+  }
+
+  if (project.driver === "gaussian-splat-v1") {
+    return (
+      <LazySplatTourViewer
+        project={project}
+        initialRoomId={initialRoomId}
+        initialNight={parseLightingParam(lightingParam) === "night"}
         backHref={returnHref}
       />
     );

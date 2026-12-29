@@ -1,8 +1,14 @@
+import {
+  isValidRenderQuality,
+  type RenderQualitySetting,
+} from "./render-quality";
+
 export type SahneSettings = {
   initialLighting: "day" | "night";
   showControlHint: boolean;
   rememberLastRoom: boolean;
   galleryFollowRoom: boolean;
+  renderQuality: RenderQualitySetting;
 };
 
 export const DEFAULT_SAHNE_SETTINGS: SahneSettings = {
@@ -10,6 +16,7 @@ export const DEFAULT_SAHNE_SETTINGS: SahneSettings = {
   showControlHint: true,
   rememberLastRoom: true,
   galleryFollowRoom: true,
+  renderQuality: "auto",
 };
 
 const SETTINGS_KEY = "sanal-tur.settings.v1";
@@ -33,6 +40,9 @@ export function parseSettings(raw: string | null): SahneSettings {
         typeof parsed.galleryFollowRoom === "boolean"
           ? parsed.galleryFollowRoom
           : DEFAULT_SAHNE_SETTINGS.galleryFollowRoom,
+      renderQuality: isValidRenderQuality(parsed.renderQuality)
+        ? parsed.renderQuality
+        : DEFAULT_SAHNE_SETTINGS.renderQuality,
     };
   } catch {
     return { ...DEFAULT_SAHNE_SETTINGS };

@@ -1,4 +1,10 @@
+import path from "node:path";
 import type { NextConfig } from "next";
+
+const THREE_MODULE_ENTRY = path.resolve(
+  process.cwd(),
+  "node_modules/three/build/three.module.js",
+);
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
@@ -64,6 +70,13 @@ const nextConfig: NextConfig = {
     ];
   },
   webpack: (config, { dev }) => {
+    // Unify protected "three/src/Three.js" and standard "three" imports into a single Three.js instance.
+    config.resolve = config.resolve ?? {};
+    config.resolve.alias = {
+      ...(config.resolve.alias ?? {}),
+      "three/src/Three.js": THREE_MODULE_ENTRY,
+    };
+
     // HMR is disabled in AI Studio via DISABLE_HMR env var.
     if (dev && process.env.DISABLE_HMR === "true") {
       config.watchOptions = {

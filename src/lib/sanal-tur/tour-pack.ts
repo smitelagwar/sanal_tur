@@ -87,6 +87,16 @@ export const TourPackPlanSpecSchema = z.discriminatedUnion("kind", [
 
 export type TourPackPlanSpec = z.infer<typeof TourPackPlanSpecSchema>;
 
+export const TourPackGlbLightingModeSchema = z.enum([
+  "realtime",
+  "baked-lightmap",
+  "baked-unlit",
+]);
+
+export type TourPackGlbLightingMode = z.infer<
+  typeof TourPackGlbLightingModeSchema
+>;
+
 export const TourPackGlbConfigSchema = z.object({
   sceneUrl: SafeAssetPathSchema,
   nightSceneUrl: SafeAssetPathSchema.optional(),
@@ -95,9 +105,50 @@ export const TourPackGlbConfigSchema = z.object({
   walkSpeed: z.number().finite().min(0.6).max(6.0).default(2.35),
   dayExposure: z.number().finite().min(0.3).max(2.5).default(1.08),
   nightExposure: z.number().finite().min(0.2).max(2.0).default(0.72),
+  /** Optional HDRI/EXR/equirectangular environment map (.hdr, .exr, .webp, .jpg, .png) */
+  envMapUrl: SafeAssetPathSchema.optional(),
+  /** Optional evening/night HDRI/EXR environment map */
+  nightEnvMapUrl: SafeAssetPathSchema.optional(),
+  /** Show blurred HDRI as sky/window background */
+  envMapBackground: z.boolean().optional(),
+  /** Environment IBL intensity multiplier */
+  envMapIntensity: z.number().finite().min(0.05).max(3.0).optional(),
+  /** Lighting workflow: realtime PBR, Cycles/V-Ray baked UV2 lightmaps, or fully baked unlit */
+  lightingMode: TourPackGlbLightingModeSchema.optional(),
+  /** Mesh/material pattern (or "*" atlas) -> baked day lightmap texture path */
+  lightmaps: z.record(z.string().min(1).max(80), SafeAssetPathSchema).optional(),
+  /** Mesh/material pattern (or "*" atlas) -> baked night lightmap texture path */
+  nightLightmaps: z.record(z.string().min(1).max(80), SafeAssetPathSchema).optional(),
+  /** Baked lightmap intensity multiplier */
+  lightmapIntensity: z.number().finite().min(0.1).max(4.0).optional(),
 });
 
 export type TourPackGlbConfig = z.infer<typeof TourPackGlbConfigSchema>;
+
+export const TourPackSplatConfigSchema = z.object({
+  /** 3D Gaussian Splatting scene file (.splat or 3DGS binary .ply) */
+  splatUrl: SafeAssetPathSchema,
+  /** Optional evening/night 3DGS capture (.splat or .ply) */
+  nightSplatUrl: SafeAssetPathSchema.optional(),
+  /** Coordinate convention: "y" (Three/Web), "z" (Blender), "-y" (COLMAP/OpenCV) */
+  upAxis: z.enum(["y", "z", "-y"]).default("y"),
+  /** Uniform scene scale factor */
+  scale: z.number().finite().min(0.01).max(100).default(1.0),
+  /** World translation offset [x, y, z] in meters */
+  offset: z.tuple([z.number().finite(), z.number().finite(), z.number().finite()]).default([0, 0, 0]),
+  /** Euler rotation in degrees [rx, ry, rz] */
+  rotationDeg: z.tuple([z.number().finite(), z.number().finite(), z.number().finite()]).default([0, 0, 0]),
+  eyeHeight: z.number().finite().min(0.6).max(3.5).default(1.6),
+  walkSpeed: z.number().finite().min(0.4).max(6.0).default(2.1),
+  /** Visual multiplier for Gaussian ellipse radii */
+  splatScale: z.number().finite().min(0.25).max(2.5).default(1.0),
+  background: z.string().regex(/^#[0-9a-fA-F]{6}$/).default("#161412"),
+  dayExposure: z.number().finite().min(0.3).max(2.5).default(1.05),
+  nightExposure: z.number().finite().min(0.2).max(2.0).default(0.78),
+  maxSplats: z.number().int().min(1000).max(4000000).default(500000),
+});
+
+export type TourPackSplatConfig = z.infer<typeof TourPackSplatConfigSchema>;
 
 export const TourPackPanoLinkSchema = z.object({
   toRoomId: z.number().int().min(1).max(99999),
@@ -169,7 +220,12 @@ export const TourPackSchema = z.object({
   schema: z.literal(TOUR_PACK_SCHEMA_VERSION),
   id: SafeSlugSchema,
   slug: SafeSlugSchema,
-  driver: z.enum(["selvi-kat-bin-v1", "glb-scene-v1", "pano-360-v1"]),
+  driver: z.enum([
+    "selvi-kat-bin-v1",
+    "glb-scene-v1",
+    "pano-360-v1",
+    "gaussian-splat-v1",
+  ]),
   sceneVersion: z.string().min(1).max(64),
   title: z.string().min(1).max(100),
   floorLabel: z.string().min(1).max(60),
@@ -184,6 +240,7 @@ export const TourPackSchema = z.object({
   rooms: z.array(TourPackRoomSchema).min(1),
   plan: TourPackPlanSpecSchema,
   glb: TourPackGlbConfigSchema.optional(),
+  splat: TourPackSplatConfigSchema.optional(),
   panoramas: z.array(TourPackPanoRoomSchema).optional(),
   exterior: TourPackExteriorSchema.optional(),
   promoVideo: TourPackPromoVideoSchema.optional(),
@@ -283,6 +340,69 @@ export function validateTourPack(raw: unknown): TourPackValidationResult {
         severity: "error",
         path: "glb.nightSceneUrl",
         message: "glb.nightSceneUrl .glb veya .gltf uzantılı olmalıdır.",
+      });
+    }
+    if (
+      pack.glb.envMapUrl &&
+      !/\.(hdr|exr|png|jpg|jpeg|webp)$/i.test(pack.glb.envMapUrl)
+    ) {
+      errors.push({
+        severity: "error",
+        path: "glb.envMapUrl",
+        message: "glb.envMapUrl .hdr, .exr, .png, .jpg veya .webp uzantılı olmalıdır.",
+      });
+    }
+    if (
+      pack.glb.nightEnvMapUrl &&
+      !/\.(hdr|exr|png|jpg|jpeg|webp)$/i.test(pack.glb.nightEnvMapUrl)
+    ) {
+      errors.push({
+        severity: "error",
+        path: "glb.nightEnvMapUrl",
+        message: "glb.nightEnvMapUrl .hdr, .exr, .png, .jpg veya .webp uzantılı olmalıdır.",
+      });
+    }
+    for (const [label, mapObj] of [
+      ["glb.lightmaps", pack.glb.lightmaps],
+      ["glb.nightLightmaps", pack.glb.nightLightmaps],
+    ] as const) {
+      if (!mapObj) continue;
+      for (const [key, url] of Object.entries(mapObj)) {
+        if (!/\.(png|jpg|jpeg|webp|hdr|exr)$/i.test(url)) {
+          errors.push({
+            severity: "error",
+            path: `${label}.${key}`,
+            message: `${label}["${key}"] geçerli görsel veya HDR/EXR uzantılı olmalıdır.`,
+          });
+        }
+      }
+    }
+  }
+
+  if (pack.driver === "gaussian-splat-v1" && !pack.splat) {
+    errors.push({
+      severity: "error",
+      path: "splat",
+      message: "gaussian-splat-v1 sürücüsü için splat.splatUrl zorunludur.",
+    });
+  }
+
+  if (pack.driver === "gaussian-splat-v1" && pack.splat) {
+    if (!/\.(splat|ply)$/i.test(pack.splat.splatUrl)) {
+      errors.push({
+        severity: "error",
+        path: "splat.splatUrl",
+        message: "splat.splatUrl .splat veya .ply uzantılı olmalıdır.",
+      });
+    }
+    if (
+      pack.splat.nightSplatUrl &&
+      !/\.(splat|ply)$/i.test(pack.splat.nightSplatUrl)
+    ) {
+      errors.push({
+        severity: "error",
+        path: "splat.nightSplatUrl",
+        message: "splat.nightSplatUrl .splat veya .ply uzantılı olmalıdır.",
       });
     }
   }

@@ -316,6 +316,34 @@ uniform float uRoughness;
 uniform float uDusk;
 uniform vec4 uMirrorPlane;
 uniform float uReflecting;
+uniform float uArchEnabled;
+uniform vec3 uKeyDir;
+uniform vec3 uKeyColor;
+uniform vec3 uFillColor;
+uniform vec3 uBounceColor;
+uniform float uExposure;
+uniform float uSpecGain;
+uniform float uSheenGain;
+uniform float uWarmth;
+uniform float uSaturation;
+uniform float uLinearOutput;
+
+vec3 toLinearSofa(vec3 srgb) {
+  return pow(max(srgb, vec3(0.0)), vec3(2.2));
+}
+
+vec3 toSrgbSofa(vec3 lin) {
+  return pow(max(lin, vec3(0.0)), vec3(1.0 / 2.2));
+}
+
+vec3 acesFilmSofa(vec3 x) {
+  const float a = 2.51;
+  const float b = 0.03;
+  const float c = 2.43;
+  const float d = 0.59;
+  const float e = 0.14;
+  return clamp((x * (a * x + b)) / (x * (c * x + d) + e), 0.0, 1.0);
+}
 
 mat3 cotangentFrame(vec3 N, vec3 p, vec2 uv) {
   vec3 dp1 = dFdx(p);
@@ -342,69 +370,92 @@ void main() {
   vec4 texCol = texture2D(uColorMap, uvTiled);
   vec3 mapN = texture2D(uNormalMap, uvTiled).xyz * 2.0 - 1.0;
 
-  // Smooth distance-based micro-normal fade (crisp threads up close, silky bouclé from afar)
   float uvFootprint = max(length(dFdx(uvTiled)), length(dFdy(uvTiled)));
   float microFade = 1.0 - smoothstep(0.05, 0.28, uvFootprint);
 
   mat3 TBN = cotangentFrame(Ngeom, -V, uvTiled);
   vec3 N = normalize(TBN * vec3(mapN.xy * uNormalStrength * (0.28 + 0.72 * microFade), 1.0));
 
-  // Fine high-frequency woven cross-thread visibility up close
   vec2 weave = uvTiled * 92.0;
   vec2 weaveVis = 1.0 - smoothstep(vec2(0.16), vec2(0.62), fwidth(weave));
   float microThread = 1.0 + 0.036 * dot(weaveVis, cos(weave * 6.2831853));
 
-  // Multi-bounce colored crevice AO (bright clean crowns, warm rich caramel-tinted seams)
   float combinedAo = clamp(vAo * mix(0.88, 1.0, texCol.a), 0.24, 1.0);
-  vec3 albedo = uBaseColor * texCol.rgb * microThread;
-  vec3 warmBounce = mix(albedo * albedo * 1.12, vec3(1.0), smoothstep(0.24, 0.90, combinedAo));
-  vec3 richAlbedo = albedo * mix(vec3(0.56 + 0.44 * combinedAo), warmBounce * (0.64 + 0.36 * combinedAo), 0.58);
+  vec3 albedoSrgb = clamp(uBaseColor * texCol.rgb * microThread, 0.0, 1.0);
 
-  // Calibrated interior radiance matching surface.ts exposure (bright airy daytime, cozy warm night)
-  float roomAo = clamp(uRoomLight.r, 0.48, 0.95);
-  float baseShade = 0.54 + 0.46 * pow(roomAo, 1.05);
-  vec3 indirect = mix(vec3(0.86, 0.85, 0.835), vec3(0.47, 0.42, 0.405), uDusk);
-  vec3 glow = vec3(0.48, 0.41, 0.335) * uRoomLight.g * (1.0 + uDusk * 0.62);
-  vec3 sky = vec3(0.62, 0.61, 0.585) * uRoomLight.b * (1.0 - 0.92 * uDusk);
-  vec3 roomIrradiance = (indirect + glow + sky) * baseShade;
-
-  // Soft overhead + directional window key sculpting (Corona/V-Ray depth on folds & cushion crowns)
-  float hemi = 0.72 + 0.28 * N.z;
-  vec3 keyDir = normalize(vec3(0.36, -0.44, 0.82));
+  vec3 keyDir = normalize(uKeyDir);
+  vec3 fillDir = normalize(vec3(-keyDir.x, -keyDir.y, 0.56));
+  float hemi = 0.74 + 0.26 * N.z;
   float wrapKey = clamp((dot(N, keyDir) + 0.36) / 1.36, 0.0, 1.0);
-  vec3 fillDir = normalize(vec3(-0.56, 0.46, 0.52));
   float wrapFill = clamp((dot(N, fillDir) + 0.45) / 1.45, 0.0, 1.0);
-
-  // Subtle warm herringbone oak floor bounce on underside
   float bounceUp = smoothstep(0.18, -0.75, N.z);
-  vec3 floorBounce = vec3(0.18, 0.135, 0.092) * bounceUp * (0.58 + 0.42 * (1.0 - uDusk));
-
-  vec3 diffuseLight = roomIrradiance * (
-    hemi * 0.66 +
-    wrapKey * mix(0.54, 0.34, uDusk) +
-    wrapFill * 0.16
-  ) + floorBounce;
-
-  vec3 color = richAlbedo * diffuseLight;
-
-  // Charlie / Velvet fibrous grazing sheen around cushion contours & throw pillows
-  float NdotV = clamp(dot(N, V), 0.0, 1.0);
+  float NdotV = clamp(dot(N, V), 0.001, 1.0);
   float graz = pow(1.0 - NdotV, uSheenPower);
   float sheenPeak = 0.62 + 0.38 * texCol.a;
-  vec3 sheenLight = mix(roomIrradiance * 1.18, vec3(0.98, 0.88, 0.76), uDusk * 0.35);
-  color += uSheenColor * sheenLight * graz * uSheenStrength * sheenPeak * (0.42 + 0.58 * combinedAo);
 
-  // Subtle broad cloth micro-specular highlight
-  vec3 H = normalize(keyDir + V);
-  float NdotH = clamp(dot(N, H), 0.0, 1.0);
-  float specExp = mix(22.0, 4.2, uRoughness);
-  float softSpec = pow(NdotH, specExp) * (1.0 - uRoughness) * 0.16 * combinedAo;
-  color += uSheenColor * roomIrradiance * softSpec;
+  vec3 color;
 
-  // Exact surface.ts highlight compression curve
-  vec3 excess = max(color - 0.816, vec3(0.0));
-  color = min(color, vec3(0.816)) + excess / (1.0 + 4.4 * excess);
-  color = pow(max(color, vec3(0.0)), vec3(1.028));
+  if (uArchEnabled > 0.5) {
+    // TRUE LINEAR-SPACE PBR SHADING (identical color science to architectural shell!)
+    vec3 albedoLin = toLinearSofa(albedoSrgb);
+    vec3 sheenLin = toLinearSofa(uSheenColor);
+
+    vec3 warmBounce = mix(albedoLin * 1.32, vec3(1.0), smoothstep(0.22, 0.90, combinedAo));
+    vec3 richAlbedo = albedoLin * mix(vec3(0.46 + 0.54 * combinedAo), warmBounce * (0.58 + 0.42 * combinedAo), 0.55);
+
+    float roomAo = clamp(uRoomLight.r, 0.46, 0.96);
+    float baseShade = 0.38 + 0.62 * pow(roomAo, 1.15);
+    vec3 indirect = mix(vec3(0.64, 0.63, 0.61), vec3(0.20, 0.16, 0.145), uDusk) * uFillColor;
+    vec3 glow = vec3(0.58, 0.43, 0.28) * uRoomLight.g * (1.0 + uDusk * 0.95);
+    vec3 sky = vec3(0.76, 0.74, 0.69) * uRoomLight.b * (1.0 - 0.92 * uDusk) * uKeyColor;
+    vec3 roomIrr = (indirect + glow + sky) * baseShade;
+
+    vec3 floorBounce = uBounceColor * bounceUp * (0.62 + 0.38 * (1.0 - uDusk));
+    vec3 diffuseLight = roomIrr * (
+      hemi * 0.60 +
+      wrapKey * mix(0.56, 0.30, uDusk) +
+      wrapFill * 0.22
+    ) + floorBounce;
+
+    color = richAlbedo * diffuseLight;
+
+    // Charlie / Velvet fibrous grazing sheen in true linear light space
+    vec3 sheenLight = mix(roomIrr * 1.12, vec3(0.95, 0.72, 0.48), uDusk * 0.32);
+    color += sheenLin * sheenLight * graz * uSheenStrength * uSheenGain * sheenPeak * (0.38 + 0.62 * combinedAo) * 0.68;
+
+    // Soft broad cloth micro-specular
+    vec3 H = normalize(keyDir + V);
+    float NdotH = clamp(dot(N, H), 0.0, 1.0);
+    float specExp = mix(22.0, 4.5, uRoughness);
+    float softSpec = pow(NdotH, specExp) * (1.0 - uRoughness) * 0.14 * combinedAo * uSpecGain;
+    color += sheenLin * roomIrr * softSpec;
+
+    vec3 exposed = max(color, vec3(0.0)) * (uExposure * 1.04);
+    exposed *= vec3(1.0 + uWarmth * 0.58, 1.0 + uWarmth * 0.10, 1.0 - uWarmth * 0.58);
+    if (uLinearOutput > 0.5 && uReflecting < 0.5) {
+      color = exposed;
+    } else {
+      vec3 filmed = toSrgbSofa(acesFilmSofa(exposed));
+      float lum = dot(filmed, vec3(0.2126, 0.7152, 0.0722));
+      color = clamp(mix(vec3(lum), filmed, uSaturation), 0.0, 1.0);
+    }
+  } else {
+    // Legacy Orijinal preset path
+    vec3 warmBounce = mix(albedoSrgb * albedoSrgb * 1.12, vec3(1.0), smoothstep(0.24, 0.90, combinedAo));
+    vec3 richAlbedo = albedoSrgb * mix(vec3(0.56 + 0.44 * combinedAo), warmBounce * (0.64 + 0.36 * combinedAo), 0.58);
+    float roomAo = clamp(uRoomLight.r, 0.48, 0.95);
+    float baseShade = 0.54 + 0.46 * pow(roomAo, 1.05);
+    vec3 indirect = mix(vec3(0.86, 0.85, 0.835), vec3(0.47, 0.42, 0.405), uDusk);
+    vec3 glow = vec3(0.48, 0.41, 0.335) * uRoomLight.g * (1.0 + uDusk * 0.62);
+    vec3 sky = vec3(0.62, 0.61, 0.585) * uRoomLight.b * (1.0 - 0.92 * uDusk);
+    vec3 roomIrradiance = (indirect + glow + sky) * baseShade;
+    vec3 floorBounce = vec3(0.18, 0.135, 0.092) * bounceUp * (0.58 + 0.42 * (1.0 - uDusk));
+    color = richAlbedo * (roomIrradiance * (hemi * 0.66 + wrapKey * mix(0.54, 0.34, uDusk) + wrapFill * 0.16) + floorBounce);
+    color += uSheenColor * roomIrradiance * graz * uSheenStrength * sheenPeak * (0.42 + 0.58 * combinedAo);
+    vec3 excess = max(color - 0.816, vec3(0.0));
+    color = min(color, vec3(0.816)) + excess / (1.0 + 4.4 * excess);
+    color = pow(max(color, vec3(0.0)), vec3(1.028));
+  }
 
   gl_FragColor = vec4(color, 1.0);
 }
@@ -428,6 +479,46 @@ uniform vec3 uRoomLight;
 uniform float uMetalness;
 uniform float uRoughness;
 uniform float uUseTex;
+uniform float uArchEnabled;
+uniform vec3 uKeyDir;
+uniform vec3 uKeyColor;
+uniform vec3 uFillColor;
+uniform vec3 uBounceColor;
+uniform float uExposure;
+uniform float uSpecGain;
+uniform float uEnvGain;
+uniform float uWarmth;
+uniform float uSaturation;
+uniform float uLinearOutput;
+
+vec3 toLinearSolid(vec3 srgb) {
+  return pow(max(srgb, vec3(0.0)), vec3(2.2));
+}
+
+vec3 toSrgbSolid(vec3 lin) {
+  return pow(max(lin, vec3(0.0)), vec3(1.0 / 2.2));
+}
+
+vec3 acesFilmSolid(vec3 x) {
+  const float a = 2.51;
+  const float b = 0.03;
+  const float c = 2.43;
+  const float d = 0.59;
+  const float e = 0.14;
+  return clamp((x * (a * x + b)) / (x * (c * x + d) + e), 0.0, 1.0);
+}
+
+vec3 sampleSolidStudioEnv(vec3 R, float rough, float duskAmt) {
+  vec3 floorCol = mix(vec3(0.11, 0.072, 0.040), vec3(0.038, 0.024, 0.014), duskAmt);
+  vec3 wallCol  = mix(vec3(0.58, 0.54, 0.48),   vec3(0.16, 0.12, 0.088), duskAmt);
+  vec3 ceilCol  = mix(vec3(0.95, 0.92, 0.87),   vec3(0.32, 0.23, 0.15), duskAmt);
+  vec3 env = mix(floorCol, wallCol, smoothstep(-0.42, 0.14, R.z));
+  env = mix(env, ceilCol, smoothstep(0.14, 0.76, R.z));
+  float winSpot = pow(clamp(dot(R, normalize(uKeyDir)), 0.0, 1.0), mix(40.0, 4.0, rough));
+  env += mix(vec3(2.35, 2.22, 2.02), vec3(0.60, 0.40, 0.22), duskAmt) * winSpot * mix(1.0, 0.22, rough);
+  float contrastBand = 1.0 - 0.36 * exp(-16.0 * R.z * R.z) * (1.0 - rough * 0.72);
+  return env * contrastBand;
+}
 
 void main() {
   float separation = dot(uMirrorPlane, vec4(vWorldPos, 1.0));
@@ -443,27 +534,65 @@ void main() {
   }
 
   float ao = clamp(vAo, 0.28, 1.0);
-  vec3 indirect = mix(vec3(0.80, 0.79, 0.78), vec3(0.45, 0.40, 0.39), uDusk);
-  vec3 glow = vec3(0.44, 0.38, 0.31) * uRoomLight.g * (1.0 + uDusk * 0.52);
-  vec3 sky = vec3(0.56, 0.55, 0.53) * uRoomLight.b * (1.0 - 0.93 * uDusk);
-  vec3 illum = (indirect + glow + sky) * (0.50 + 0.50 * ao) * (0.88 + 0.12 * N.z);
-
   vec3 R = reflect(-V, N);
-  float rim = pow(1.0 - clamp(dot(V, N), 0.0, 1.0), 4.0);
+  float NdotV = clamp(dot(V, N), 0.001, 1.0);
+  float rim = pow(1.0 - NdotV, 4.0);
   vec3 env = mix(vec3(0.30, 0.22, 0.17), vec3(0.86, 0.82, 0.74), smoothstep(-0.6, 0.6, R.z));
   if (uHasRoom > 0.5) {
     env = textureLod(uRoomMap, R, clamp(uRoughness * 6.0, 0.0, 5.5)).rgb;
   }
 
-  float gloss = 1.0 - uRoughness;
-  vec3 dielectric = albedo * illum;
-  dielectric = mix(dielectric, env, (0.04 + 0.28 * rim) * gloss * gloss);
-  vec3 metallic = albedo * (0.30 + 0.88 * env + 0.24 * rim) * (0.70 + 0.30 * ao);
-  vec3 color = mix(dielectric, metallic, uMetalness);
+  vec3 color;
+  if (uArchEnabled > 0.5) {
+    vec3 albedoLin = toLinearSolid(clamp(albedo, 0.0, 1.0));
+    vec3 studioEnv = sampleSolidStudioEnv(R, uRoughness, uDusk);
+    vec3 envLin = (uHasRoom > 0.5 ? mix(toLinearSolid(env) * 1.15, studioEnv, 0.48) : studioEnv) * uEnvGain;
 
-  vec3 excess = max(color - 0.816, vec3(0.0));
-  color = min(color, vec3(0.816)) + excess / (1.0 + 4.4 * excess);
-  color = pow(max(color, vec3(0.0)), vec3(1.028));
+    vec3 keyDir = normalize(uKeyDir);
+    float wrapKey = clamp((dot(N, keyDir) + 0.32) / 1.32, 0.0, 1.0);
+    vec3 indirect = mix(vec3(0.62, 0.61, 0.59), vec3(0.19, 0.15, 0.14), uDusk) * uFillColor;
+    vec3 glow = vec3(0.56, 0.42, 0.28) * uRoomLight.g * (1.0 + uDusk * 0.92);
+    vec3 sky = vec3(0.75, 0.73, 0.68) * uRoomLight.b * (1.0 - 0.92 * uDusk) * uKeyColor;
+    vec3 illum = (indirect + glow + sky) * (0.36 + 0.64 * ao) * (0.70 + 0.22 * N.z + 0.36 * wrapKey);
+    illum += uBounceColor * smoothstep(0.14, -0.78, N.z) * (0.55 + 0.45 * (1.0 - uDusk));
+
+    vec3 F0 = mix(vec3(0.042), albedoLin, uMetalness);
+    vec3 F = F0 + (1.0 - F0) * pow(1.0 - NdotV, 5.0);
+    vec3 H = normalize(keyDir + V);
+    float alpha = max(0.05, uRoughness * uRoughness);
+    float NdotH = clamp(dot(N, H), 0.0, 1.0);
+    float a2 = alpha * alpha;
+    float dDen = NdotH * NdotH * (a2 - 1.0) + 1.0;
+    float D = a2 / (3.14159265 * dDen * dDen + 1e-5);
+    vec3 specDirect = F * D * 0.20 * clamp(dot(N, keyDir), 0.0, 1.0) * uKeyColor * uSpecGain * (0.4 + 0.6 * ao);
+
+    vec3 diffuse = albedoLin * (1.0 - uMetalness * 0.92) * illum;
+    vec3 envSpec = mix(envLin * F * mix(1.0, 0.16, uRoughness * uRoughness), albedoLin * (0.16 * illum + envLin * (0.64 + 0.48 * (1.0 - uRoughness))), uMetalness) * (0.45 + 0.55 * ao);
+    color = diffuse + specDirect + envSpec;
+
+    vec3 exposed = max(color, vec3(0.0)) * (uExposure * 1.02);
+    exposed *= vec3(1.0 + uWarmth * 0.58, 1.0 + uWarmth * 0.10, 1.0 - uWarmth * 0.58);
+    if (uLinearOutput > 0.5 && uReflecting < 0.5) {
+      color = exposed;
+    } else {
+      vec3 filmed = toSrgbSolid(acesFilmSolid(exposed));
+      float lum = dot(filmed, vec3(0.2126, 0.7152, 0.0722));
+      color = clamp(mix(vec3(lum), filmed, uSaturation), 0.0, 1.0);
+    }
+  } else {
+    vec3 indirect = mix(vec3(0.80, 0.79, 0.78), vec3(0.45, 0.40, 0.39), uDusk);
+    vec3 glow = vec3(0.44, 0.38, 0.31) * uRoomLight.g * (1.0 + uDusk * 0.52);
+    vec3 sky = vec3(0.56, 0.55, 0.53) * uRoomLight.b * (1.0 - 0.93 * uDusk);
+    vec3 illum = (indirect + glow + sky) * (0.50 + 0.50 * ao) * (0.88 + 0.12 * N.z);
+    float gloss = 1.0 - uRoughness;
+    vec3 dielectric = albedo * illum;
+    dielectric = mix(dielectric, env, (0.04 + 0.28 * rim) * gloss * gloss);
+    vec3 metallic = albedo * (0.30 + 0.88 * env + 0.24 * rim) * (0.70 + 0.30 * ao);
+    color = mix(dielectric, metallic, uMetalness);
+    vec3 excess = max(color - 0.816, vec3(0.0));
+    color = min(color, vec3(0.816)) + excess / (1.0 + 4.4 * excess);
+    color = pow(max(color, vec3(0.0)), vec3(1.028));
+  }
 
   gl_FragColor = vec4(color, 1.0);
 }
@@ -523,6 +652,18 @@ function createFabricMat(
       uDusk: shared.dusk,
       uMirrorPlane: shared.mirrorPlane,
       uReflecting: shared.reflecting,
+      uSofaArchSync: { value: 1.0 },
+      uArchEnabled: { value: 1.0 },
+      uKeyDir: { value: new T.Vector3(0.42, -0.52, 0.74).normalize() },
+      uKeyColor: { value: new T.Vector3(1.07, 1.01, 0.92) },
+      uFillColor: { value: new T.Vector3(0.93, 0.96, 1.01) },
+      uBounceColor: { value: new T.Vector3(0.22, 0.165, 0.11) },
+      uExposure: { value: 1.16 },
+      uSpecGain: { value: 1.38 },
+      uSheenGain: { value: 1.20 },
+      uWarmth: { value: 0.038 },
+      uSaturation: { value: 1.06 },
+      uLinearOutput: { value: 0.0 },
     },
     side: T.FrontSide,
   });
@@ -555,6 +696,18 @@ function createSolidMat(
       uDusk: shared.dusk,
       uMirrorPlane: shared.mirrorPlane,
       uReflecting: shared.reflecting,
+      uSofaArchSync: { value: 1.0 },
+      uArchEnabled: { value: 1.0 },
+      uKeyDir: { value: new T.Vector3(0.42, -0.52, 0.74).normalize() },
+      uKeyColor: { value: new T.Vector3(1.07, 1.01, 0.92) },
+      uFillColor: { value: new T.Vector3(0.93, 0.96, 1.01) },
+      uBounceColor: { value: new T.Vector3(0.22, 0.165, 0.11) },
+      uExposure: { value: 1.16 },
+      uSpecGain: { value: 1.38 },
+      uEnvGain: { value: 1.28 },
+      uWarmth: { value: 0.038 },
+      uSaturation: { value: 1.06 },
+      uLinearOutput: { value: 0.0 },
     },
     side: T.FrontSide,
   });

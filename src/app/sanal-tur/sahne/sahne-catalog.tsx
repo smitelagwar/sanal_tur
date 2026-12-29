@@ -47,6 +47,10 @@ import {
   writeSahneSettings,
   type SahneSettings,
 } from "@/lib/sanal-tur/settings";
+import {
+  RENDER_QUALITY_META,
+  RENDER_QUALITY_ORDER,
+} from "@/lib/sanal-tur/render-quality";
 import { SahnePlanSvg } from "./plan-svg";
 import { ProjelerPanel } from "./projeler-panel";
 import {
@@ -980,6 +984,30 @@ export function SahneCatalog({
                   >
                     Akşam
                   </button>
+                </div>
+              </div>
+
+              <div className={styles.settingRow}>
+                <div className={styles.settingText}>
+                  <span className={styles.settingTitle}>
+                    3B görüntü kalitesi
+                  </span>
+                  <span className={styles.settingDesc}>
+                    {RENDER_QUALITY_META[settings.renderQuality].description}
+                  </span>
+                </div>
+                <div className={styles.segControl}>
+                  {RENDER_QUALITY_ORDER.map((q) => (
+                    <button
+                      key={q}
+                      type="button"
+                      className={styles.segBtn}
+                      aria-pressed={settings.renderQuality === q}
+                      onClick={() => updateSetting("renderQuality", q)}
+                    >
+                      {RENDER_QUALITY_META[q].label}
+                    </button>
+                  ))}
                 </div>
               </div>
 

@@ -14,12 +14,16 @@ import {
   Moon,
   Play,
   Share2,
+  SlidersHorizontal,
   Sparkles,
   Sun,
   X,
 } from "lucide-react";
 import type { Room, Pose, Tour } from "./tour";
 import type { SofaEnhancerHandle } from "./sofas";
+import type { HeroFurnitureEnhancerHandle } from "./hero-furniture";
+import type { MajorFurnitureEnhancerHandle } from "./major-furniture";
+import type { ArchvizRealismHandle } from "./archviz-realism";
 import type { Layout } from "./layout-data";
 import { useBelgeAccountOptional } from "@/components/belge-hesap/account-provider";
 import {
@@ -32,7 +36,15 @@ import { tourStorageKey } from "@/lib/sanal-tur/tour-pack";
 import {
   readSahneSettings,
   writeRememberedRoom,
+  writeSahneSettings,
 } from "@/lib/sanal-tur/settings";
+import {
+  formatRenderQualityBadge,
+  nextRenderQualitySetting,
+  RENDER_QUALITY_META,
+  type RenderQualitySetting,
+  type ResolvedQualityProfile,
+} from "@/lib/sanal-tur/render-quality";
 import {
   resolveWorkspaceShortcut,
   type WorkspaceOverlay,
@@ -242,6 +254,11 @@ export default function Interior({
   const [cinemaOpen, setCinemaOpen] = useState(initialView === "cinema");
   const [panoOpen, setPanoOpen] = useState(initialView === "pano");
   const [renderLook, setRenderLook] = useState<RenderLookPreset>("render");
+  const renderLookRef = useRef<RenderLookPreset>(renderLook);
+  const [renderQuality, setRenderQuality] = useState<RenderQualitySetting>("auto");
+  const renderQualityRef = useRef<RenderQualitySetting>("auto");
+  const [resolvedQuality, setResolvedQuality] = useState<ResolvedQualityProfile | null>(null);
+  const archvizRef = useRef<ArchvizRealismHandle | null>(null);
   const [cinemaScope, setCinemaScope] = useState<DollhouseScope>("unit");
   const [cinemaUnit, setCinemaUnit] = useState<number>(first.unit);
   const cinemaPoseRef = useRef<CinemaPoseSample | null>(null);
@@ -357,12 +374,106 @@ export default function Interior({
     void import("./sofas").then(({ createSofaEnhancer }) => {
       if (cancelled) return;
       handle = createSofaEnhancer(app);
+      archvizRef.current?.scan();
     });
     return () => {
       cancelled = true;
       handle?.dispose();
     };
   }, [app]);
+
+  // Mount high-poly sculpted hero furniture & decor (dining/kitchen chairs, Calacatta marble tables, lamps, poufs, art books, vases)
+  useEffect(() => {
+    if (!app) return;
+    let cancelled = false;
+    let handle: HeroFurnitureEnhancerHandle | null = null;
+    void import("./hero-furniture").then(({ createHeroFurnitureEnhancer }) => {
+      if (cancelled) return;
+      handle = createHeroFurnitureEnhancer(app, {
+        onEnhanced: () => {
+          archvizRef.current?.scan();
+        },
+      });
+    });
+    return () => {
+      cancelled = true;
+      handle?.dispose();
+    };
+  }, [app]);
+
+  // Mount sculpted major architectural furniture (beds, curtains, dining/study/vanity tables, appliances, TV walls, vanities, nightstands, wardrobes & kitchen trim)
+  useEffect(() => {
+    if (!app) return;
+    let cancelled = false;
+    let handle: MajorFurnitureEnhancerHandle | null = null;
+    void import("./major-furniture").then(({ createMajorFurnitureEnhancer }) => {
+      if (cancelled) return;
+      handle = createMajorFurnitureEnhancer(app, {
+        onEnhanced: () => {
+          archvizRef.current?.scan();
+        },
+      });
+    });
+    return () => {
+      cancelled = true;
+      handle?.dispose();
+    };
+  }, [app]);
+
+  // Hydrate persisted render quality preference on client mount (avoids SSR mismatch)
+  useEffect(() => {
+    const saved = readSahneSettings().renderQuality;
+    renderQualityRef.current = saved;
+    setRenderQuality(saved);
+    archvizRef.current?.setQuality(saved);
+  }, []);
+
+  // Mount photorealistic ArchViz PBR shader + grounded furniture contact shadows + adaptive HDR post pipeline
+  useEffect(() => {
+    if (!app) return;
+    let cancelled = false;
+    let handle: ArchvizRealismHandle | null = null;
+    void import("./archviz-realism").then(({ createArchvizRealismEnhancer }) => {
+      if (cancelled) return;
+      handle = createArchvizRealismEnhancer(app, renderLookRef.current, {
+        initialQuality: renderQualityRef.current,
+        onQualityResolved: (profile) => {
+          if (!cancelled) setResolvedQuality(profile);
+        },
+      });
+      archvizRef.current = handle;
+      setResolvedQuality(handle.getResolvedQuality());
+    });
+    return () => {
+      cancelled = true;
+      if (archvizRef.current === handle) {
+        archvizRef.current = null;
+      }
+      handle?.dispose();
+    };
+  }, [app]);
+
+  // Live-sync RenderLookPreset (Mimari Render / Gün Işığı / Altın Saat / Orijinal) directly on the GPU
+  useEffect(() => {
+    renderLookRef.current = renderLook;
+    archvizRef.current?.setPreset(renderLook);
+  }, [renderLook]);
+
+  // Live-sync RenderQualitySetting (Otomatik / Dengeli / Yüksek / Ultra) directly on the GPU
+  useEffect(() => {
+    renderQualityRef.current = renderQuality;
+    archvizRef.current?.setQuality(renderQuality);
+  }, [renderQuality]);
+
+  const handleCycleRenderQuality = useCallback(() => {
+    setRenderQuality((prev) => {
+      const next = nextRenderQualitySetting(prev);
+      const current = readSahneSettings();
+      writeSahneSettings({ ...current, renderQuality: next });
+      return next;
+    });
+    playFpsSound("tool");
+  }, []);
 
   // Non-invasive cinematic camera & 3D entrance door auto-open via scene.onBeforeRender (zero edits to protected tour.ts)
   useEffect(() => {
@@ -1099,11 +1210,6 @@ export default function Interior({
         ref={canvas}
         aria-label="Üç boyutlu daire turu"
         tabIndex={0}
-        style={
-          activeRenderLook.canvasFilter !== "none"
-            ? { filter: activeRenderLook.canvasFilter }
-            : undefined
-        }
       />
       {!panoOpen && !dollhouseOpen && activeRenderLook.vignetteOpacity > 0 && (
         <div
@@ -1220,6 +1326,20 @@ export default function Interior({
             onClick={() => setRenderLook((prev) => nextRenderLookPreset(prev))}
           >
             <Sparkles />
+          </button>
+          <button
+            type="button"
+            className={`${styles.actionFeatureBtn} ${renderQuality !== "auto" ? styles.actionFeatureActive : ""}`}
+            aria-label={`3B kalite: ${RENDER_QUALITY_META[renderQuality].label}`}
+            title={`3B kalite: ${RENDER_QUALITY_META[renderQuality].label}${resolvedQuality ? ` (${RENDER_QUALITY_META[resolvedQuality.tier].label})` : ""} — değiştirmek için tıkla`}
+            data-testid="tour-quality-btn"
+            disabled={busy || failed}
+            onClick={handleCycleRenderQuality}
+          >
+            <SlidersHorizontal />
+            <span className={styles.actionFeatureLabel}>
+              {formatRenderQualityBadge(renderQuality, resolvedQuality?.tier ?? "high")}
+            </span>
           </button>
           <button
             aria-label={night ? "Gündüz" : "Akşam"}
